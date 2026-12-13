@@ -65,7 +65,7 @@ const state = {
   account: null,
   version: "",
   sidebarState: "normal",
-  rightbarCollapsed: false,
+  rightbarCollapsed: true,
   collapsedMaterials: new Set(),
   collapsedEntries: new Set(),
   collapsedFolders: new Set(),
@@ -115,7 +115,7 @@ function saveWorkspacePrefs() {
 }
 function loadWorkspacePrefs() {
   state.sidebarState = "normal";
-  state.rightbarCollapsed = false;
+  state.rightbarCollapsed = true;
   state.collapsedEntries.clear();
   state.collapsedMaterials.clear();
   state.collapsedFolders.clear();
@@ -130,7 +130,8 @@ function loadWorkspacePrefs() {
     if (["collapsed", "normal", "expanded"].includes(parsed.sidebarState)) {
       state.sidebarState = parsed.sidebarState;
     }
-    state.rightbarCollapsed = parsed.rightbarCollapsed === true;
+    state.rightbarCollapsed =
+      typeof parsed.rightbarCollapsed === "boolean" ? parsed.rightbarCollapsed : true;
     if (Array.isArray(parsed.collapsedEntries)) {
       for (const id of parsed.collapsedEntries.slice(-MAX_SAVED_IDS)) {
         if (typeof id === "string" && PREFS_UUID_RE.test(id)) state.collapsedEntries.add(id);
@@ -150,13 +151,13 @@ function loadWorkspacePrefs() {
       preferredSubjectId = parsed.activeSubjectId;
     }
   } catch {
-    /* Malformed storage falls back to default expanded layout safely. */
+    /* Malformed storage falls back to default 2-pane layout safely. */
   }
   return preferredSubjectId;
 }
 function clearInMemoryUiState() {
   state.sidebarState = "normal";
-  state.rightbarCollapsed = false;
+  state.rightbarCollapsed = true;
   state.entryFilter = "all";
   state.subjectSearch = "";
   state.collapsedMaterials.clear();
@@ -288,7 +289,7 @@ const navLabel = () =>
     accounts: "Accounts",
     announcements: "Announcements",
     settings: "Settings",
-    help: "Help",
+    help: "Guide",
   })[state.view] || "My subjects";
 function nav(label, action, glyph, active = false, extra = "") {
   return `<button class="nav-btn ${active ? "active" : ""}" data-action="${action}" ${extra}>${icon(glyph)}${label}</button>`;
@@ -450,18 +451,19 @@ function shell() {
   const a = state.account;
   const pendingPassword = Boolean(a.must_change_password);
   const roleLabel = a.role === "admin" ? "Administrator" : "Instructor";
+  const subjectCountLabel = `${state.subjects.length} ${state.subjects.length === 1 ? "subject" : "subjects"}`;
   $("#app").innerHTML =
-    `<aside class="sidebar" id="sidebar" aria-label="Workspace navigation"><div class="sidebar-head"><div class="brand"><span class="brand-mark">A</span><span class="brand-text">AERONAUTICAL<br>ACADEMY REPOSITORY</span></div><div class="sidebar-width-controls" role="group" aria-label="Left column width">${button(icon("arrowLeft"), "sidebar-narrow", 'title="Collapse left column (Alt+[)" aria-label="Collapse left column"', "quiet sidebar-arrow-btn")}${button(icon("arrowRight"), "sidebar-widen", 'title="Expand left column wider (Alt+])" aria-label="Expand left column wider" aria-expanded="false"', "quiet sidebar-arrow-btn")}</div></div>${
+    `<aside class="sidebar" id="sidebar" aria-label="Course library navigation"><div class="sidebar-head"><div class="brand"><img class="brand-crest" src="icon.svg" alt="" /><div class="brand-text"><span class="brand-name">Course Library</span><span class="brand-sub">Aeronautical</span></div></div><div class="sidebar-width-controls" role="group" aria-label="Left column width">${button(icon("arrowLeft"), "sidebar-narrow", 'title="Collapse left column (Alt+[)" aria-label="Collapse left column"', "quiet sidebar-arrow-btn")}${button(icon("arrowRight"), "sidebar-widen", 'title="Expand left column wider (Alt+])" aria-label="Expand left column wider" aria-expanded="false"', "quiet sidebar-arrow-btn")}</div></div><nav class="sidebar-nav" aria-label="Primary navigation">${
       pendingPassword
-        ? `<details open><summary>SECURITY</summary>${nav("Settings", "settings", "settings", true)}</details>`
-        : `<details open><summary>WORKSPACE</summary>${nav("My subjects", "subjects", "book", ["subject", "subjects"].includes(state.view), canManageFolders() ? 'data-folder-drop="root"' : "")}<div id="subject-nav">${renderSubjectNav()}</div>${nav("Drafts", "tasks", "tasks", state.view === "tasks")}${!isAdmin() ? nav("Announcements", "announcements", "bell", state.view === "announcements") : ""}</details>${isAdmin() ? `<details open><summary>ADMINISTRATION</summary>${nav("Subject access", "access", "check", state.view === "access")}${nav("Accounts", "accounts", "users", state.view === "accounts")}${nav("Announcements", "announcements", "bell", state.view === "announcements")}</details>` : ""}<details ${["settings", "help"].includes(state.view) ? "open" : ""}><summary>MORE</summary>${nav("Settings", "settings", "settings", state.view === "settings")}${nav("Help", "help", "help", state.view === "help")}</details>`
-    }<div class="sidebar-foot"><p class="workspace-label"><span class="dot"></span><span>${state.mode === "local" ? "LOCAL WORKSPACE" : "ORGANIZATION"}</span></p><p class="small muted">Aeronautical Academy Repository · ${escape(state.version)}</p></div></aside><header class="topbar"><div class="breadcrumbs">Repository <span aria-hidden="true"> / </span><strong>${escape(navLabel())}</strong></div><div class="row"><span class="top-date">${new Date().toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" })}</span><div class="account"><span class="avatar">${escape(
+        ? `<div class="nav-section"><div class="nav-section-label">SECURITY</div>${nav("Settings", "settings", "settings", true)}</div>`
+        : `<div class="nav-section"><div class="nav-section-label">LIBRARY</div>${nav("My subjects", "subjects", "book", ["subject", "subjects"].includes(state.view), canManageFolders() ? 'data-folder-drop="root"' : "")}<div id="subject-nav">${renderSubjectNav()}</div>${nav("Drafts", "tasks", "tasks", state.view === "tasks")}${!isAdmin() ? nav("Announcements", "announcements", "bell", state.view === "announcements") : ""}</div>${isAdmin() ? `<div class="nav-section"><div class="nav-section-label">ADMIN</div>${nav("Subject access", "access", "check", state.view === "access")}${nav("Accounts", "accounts", "users", state.view === "accounts")}${nav("Announcements", "announcements", "bell", state.view === "announcements")}</div>` : ""}<div class="nav-section nav-section-system">${nav("Settings", "settings", "settings", state.view === "settings")}${nav("Guide", "help", "help", state.view === "help")}</div>`
+    }</nav><div class="sidebar-foot"><div class="workspace-box"><p class="workspace-label"><span class="dot"></span><span>${state.mode === "local" ? "LOCAL WORKSPACE" : "ORGANIZATION"}</span></p><div class="workspace-meta"><span>${escape(subjectCountLabel)}</span><span>v${escape(state.version)}</span></div><p class="workspace-brand">Aeronautical Course Library</p></div></div></aside><header class="topbar"><div class="breadcrumbs"><strong>${escape(navLabel())}</strong></div><div class="row"><div class="account"><span class="avatar">${escape(
       a.name
         .split(" ")
         .map((s) => s[0])
         .slice(0, 2)
         .join(""),
-    )}</span><div><div class="account-name">${escape(a.name)}</div><div class="account-role">${escape(roleLabel)}</div></div></div>${pendingPassword ? "" : button(icon("sync") + "Sync", "sync", 'title="Refresh shared subjects, folders and materials"', "quiet")}${pendingPassword ? "" : button(icon("panelRight"), "rightbar-toggle", 'title="Minimize right pane (Alt+\\)" aria-label="Minimize right pane" aria-expanded="true"', "quiet rightbar-top-toggle")}${button(icon("logout"), "logout", 'title="Sign out" aria-label="Sign out"', "quiet")}</div></header><div class="center-pane"><div id="subject-context" class="subject-context" hidden></div><main class="center" id="center" aria-label="Repository workspace"></main></div><aside class="rightbar" id="rightbar" aria-label="Announcements and drafts"></aside>`;
+    )}</span><div><div class="account-name">${escape(a.name)}</div><div class="account-role">${escape(roleLabel)}</div></div></div>${pendingPassword ? "" : button(icon("sync") + "Sync", "sync", 'title="Refresh subjects, folders and materials"', "quiet")}${pendingPassword ? "" : button(icon("panelRight"), "rightbar-toggle", 'title="Expand right pane (Alt+\\)" aria-label="Expand right pane" aria-expanded="false"', "quiet rightbar-top-toggle")}${button(icon("logout"), "logout", 'title="Sign out" aria-label="Sign out"', "quiet")}</div></header><div class="center-pane"><div id="subject-context" class="subject-context" hidden></div><main class="center" id="center" aria-label="Course library workspace"></main></div><aside class="rightbar" id="rightbar" aria-label="Announcements and drafts"></aside>`;
   syncSidebarState();
   $("#app").hidden = false;
   renderRight();
@@ -540,7 +542,7 @@ function utility() {
   return `<div class="utility">${pills ? `<div class="filter-pills" role="group" aria-label="Filter entries">${pills}</div>` : `<span class="eyebrow">${isAdmin() ? "ADMIN SPACE" : "INSTRUCTOR SPACE"}</span>`}<div class="utility-tools"><div class="search-wrap">${icon("search")}<input id="search" type="search" aria-label="Search subject entries" placeholder="Search in this subject" value="${escape(state.search)}"></div>${state.items.length ? button(allMin ? "Expand all" : "Minimize all", "toggle-all-entries", `title="${allMin ? "Expand all subject entries" : "Minimize all subject entries"}"`, "quiet") : ""}${button("Refresh", "refresh", 'title="Reload this subject"', "quiet")}${editable ? button("+ Add", "add", 'data-parent="" title="Add a material, activity, quiz, or examination"', "primary utility-add") : ""}</div></div>`;
 }
 function header(title, subtitle, actions = "") {
-  return `<div class="row between page-header"><div class="page-header-copy"><div class="eyebrow">YOUR WORKSPACE</div><h1>${escape(title)}</h1><p class="muted small">${escape(subtitle)}</p></div>${actions ? `<div class="header-actions">${actions}</div>` : ""}</div>`;
+  return `<div class="row between page-header"><div class="page-header-copy"><h1>${escape(title)}</h1>${subtitle ? `<p class="muted small">${escape(subtitle)}</p>` : ""}</div>${actions ? `<div class="header-actions">${actions}</div>` : ""}</div>`;
 }
 function empty(title, description) {
   return `<div class="empty">${icon("book")}<h3>${escape(title)}</h3><p>${escape(description)}</p></div>`;
@@ -710,7 +712,13 @@ function itemCard(item, index, number) {
           ? (selectable?"Activity":"Written activity")
           : "Material";
   const playable = item.kind !== "material";
-  return `<article class="material" data-parent="${escape(item.parent_id || "")}" data-item="${escape(item.id)}"><div class="entry-rail"><div class="number">${escape(number)}</div>${editable ? button(icon("grip"), "reorder-handle", `draggable="true" data-drag="${escape(item.id)}" data-id="${escape(item.id)}" aria-label="Reorder or move ${escape(item.title)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" title="Drag to reorder or nest across levels · keyboard: Alt+↑/↓/←/→"`, "quiet drag-handle") : ""}</div><div class="material-content"><div class="entry-topbar"><div class="material-type">${escape(kind)} ${item.parent_id && !isVisibleEntry(item) && item.published ? '<span class="tag gold">Hidden with material</span>' : ""} <span class="tag ${item.publication_state === "scheduled" ? "blue" : item.published ? "green" : "gold"}">${item.publication_state==="scheduled"?"Scheduled":item.published ? "Published" : "Draft"}</span></div>${editable || playable ? `<div class="entry-actions" role="group" aria-label="Entry actions">${playable ? button(icon("play") + "Play", "play-item", `data-id="${escape(item.id)}" title="Play full screen for class"`, "quiet play-btn") : ""}${editable && item.kind==="material"&&item.material_mode==="file"&&state.capabilities.material_upload?button(item.has_file?"Replace PDF":"Upload PDF","upload-pdf",`data-id="${escape(item.id)}"`,"quiet"):""}${editable && state.capabilities.scheduling==="dates-v1"?button("Schedule", "schedule", `data-id="${escape(item.id)}"`, "quiet"):""}${editable ? button(icon("edit") + "Edit", "edit", `data-id="${escape(item.id)}"`, "quiet") : ""}${editable ? button(item.published ? "Unpublish" : "Publish", "publish", `data-id="${escape(item.id)}"`, "quiet") : ""}${editable ? button("Delete", "delete", `data-id="${escape(item.id)}"`, "quiet danger") : ""}</div>` : ""}</div><div class="entry-heading"><h3>${escape(item.title)}</h3><div class="entry-heading-tools">${item.kind === "material" ? button(`${icon("chevron")}<span>${childrenOf(item.id).length}</span>`, "toggle-material", `data-id="${escape(item.id)}" aria-controls="children-${escape(item.id)}" aria-expanded="true" aria-label="Minimize nested entries"`, "quiet material-toggle") : ""}${button("Minimize", "toggle-entry", `data-id="${escape(item.id)}" aria-expanded="true" aria-controls="entry-body-${escape(item.id)}"`, "quiet entry-min-btn")}</div></div><div class="entry-body" id="entry-body-${escape(item.id)}" data-entry-body="${escape(item.id)}">${datesCaption(item)}${bodyParts(item)}${selectable ? quizPreview(item) : ""}</div></div></article>${editable ? `<div class="entry-editor" data-edit-slot="${escape(item.id)}"></div>` : ""}`;
+  const statusTag =
+    item.publication_state === "scheduled"
+      ? '<span class="tag blue">Scheduled</span>'
+      : !item.published
+        ? '<span class="tag gold">Draft</span>'
+        : "";
+  return `<article class="material" data-parent="${escape(item.parent_id || "")}" data-item="${escape(item.id)}"><div class="entry-rail"><div class="number">${escape(number)}</div>${editable ? button(icon("grip"), "reorder-handle", `draggable="true" data-drag="${escape(item.id)}" data-id="${escape(item.id)}" aria-label="Reorder or move ${escape(item.title)}" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown Alt+ArrowLeft Alt+ArrowRight" title="Drag to reorder or nest across levels · keyboard: Alt+↑/↓/←/→"`, "quiet drag-handle") : ""}</div><div class="material-content"><div class="entry-topbar"><div class="material-type">${escape(kind)}${item.parent_id && !isVisibleEntry(item) && item.published ? ' <span class="tag gold">Hidden with material</span>' : ""}${statusTag ? " " + statusTag : ""}</div>${editable || playable ? `<div class="entry-actions" role="group" aria-label="Entry actions">${playable ? button(icon("play") + "Play", "play-item", `data-id="${escape(item.id)}" title="Play full screen for class"`, "quiet play-btn") : ""}${editable && item.kind==="material"&&item.material_mode==="file"&&state.capabilities.material_upload?button(item.has_file?"Replace PDF":"Upload PDF","upload-pdf",`data-id="${escape(item.id)}"`,"quiet"):""}${editable && state.capabilities.scheduling==="dates-v1"?button("Schedule", "schedule", `data-id="${escape(item.id)}"`, "quiet"):""}${editable ? button(icon("edit") + "Edit", "edit", `data-id="${escape(item.id)}"`, "quiet") : ""}${editable ? button(item.published ? "Unpublish" : "Publish", "publish", `data-id="${escape(item.id)}"`, "quiet") : ""}${editable ? button("Delete", "delete", `data-id="${escape(item.id)}"`, "quiet danger") : ""}</div>` : ""}</div><div class="entry-heading"><h3>${escape(item.title)}</h3><div class="entry-heading-tools">${item.kind === "material" ? button(`${icon("chevron")}<span>${childrenOf(item.id).length}</span>`, "toggle-material", `data-id="${escape(item.id)}" aria-controls="children-${escape(item.id)}" aria-expanded="true" aria-label="Minimize nested entries"`, "quiet material-toggle") : ""}${button("Minimize", "toggle-entry", `data-id="${escape(item.id)}" aria-expanded="true" aria-controls="entry-body-${escape(item.id)}"`, "quiet entry-min-btn")}</div></div><div class="entry-body" id="entry-body-${escape(item.id)}" data-entry-body="${escape(item.id)}">${datesCaption(item)}${bodyParts(item)}${selectable ? quizPreview(item) : ""}</div></div></article>${editable ? `<div class="entry-editor" data-edit-slot="${escape(item.id)}"></div>` : ""}`;
 }
 function renderSubject() {
   const center = $("#center");
@@ -721,8 +729,8 @@ function renderSubject() {
     center.innerHTML =
       header(
         "My subjects",
-        "Your teaching repository starts here.",
-        button(icon("import") + "Import", "import-package", 'aria-label="Import subject or repository package"', "quiet") +
+        "Your course library starts here.",
+        button(icon("import") + "Import", "import-package", 'aria-label="Import subject or library package"', "quiet") +
           button("+ New subject", "new-subject", "", "primary"),
       ) +
       empty(
@@ -869,24 +877,23 @@ function renderRight() {
   );
   if (state.account?.must_change_password) {
     rightbar.innerHTML =
-      `<div class="rightbar-head">${toggleBtn}</div><div class="rightbar-body"><section class="progress-box"><div class="eyebrow">ACCOUNT SECURITY</div><p>New and reset accounts must set a private 15–128 character passphrase before opening subjects.</p></section></div>`;
+      `<div class="rightbar-head">${toggleBtn}</div><div class="rightbar-body"><section class="progress-box"><div class="eyebrow">ACCOUNT SECURITY</div><p>Set a private 15–128 character password before opening subjects.</p></section></div>`;
     return;
   }
   const notices = state.announcements.slice(0, 3);
   const editableSubject = canEditSubject();
   const drafts = editableSubject ? state.items.filter((i) => !i.published) : [];
-  const publishedCount = state.items.filter(isVisibleEntry).length;
   rightbar.innerHTML =
-    `<div class="rightbar-head">${toggleBtn}<span class="eyebrow rightbar-title">WORKSPACE PANEL</span></div><div class="rightbar-body"><section><div class="section-heading"><h2>Announcements</h2>${isAdmin() ? button(icon("plus"), "announcements", 'aria-label="Manage announcements"', "quiet") : icon("bell")}</div>${notices.length ? notices.map((n) => `<article class="notice"><div class="small">${new Date(n.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div><h3>${escape(n.title)}</h3><div class="reading-copy">${readingText(n.body)}</div></article>`).join("") : '<p class="small-info">You’re up to date. Announcements will appear here.</p>'}${state.announcements.length > 3 ? button("View all", "announcements", "", "quiet") : ""}</section><div class="separator"></div><section><div class="section-heading"><h2>Drafts</h2><span class="tag">${drafts.length}</span></div><p class="small-info">${state.active ? escape(state.active.title) : "Choose a subject"}</p>${
+    `<div class="rightbar-head">${toggleBtn}<span class="eyebrow rightbar-title">PANEL</span></div><div class="rightbar-body"><section><div class="section-heading"><h2>Announcements</h2>${isAdmin() ? button(icon("plus"), "announcements", 'aria-label="Manage announcements"', "quiet") : icon("bell")}</div>${notices.length ? notices.map((n) => `<article class="notice"><div class="small">${new Date(n.created_at).toLocaleDateString(undefined, { month: "short", day: "numeric" })}</div><h3>${escape(n.title)}</h3><div class="reading-copy">${readingText(n.body)}</div></article>`).join("") : '<p class="small-info">No announcements yet.</p>'}${state.announcements.length > 3 ? button("View all", "announcements", "", "quiet") : ""}</section><div class="separator"></div><section><div class="section-heading"><h2>Drafts</h2><span class="tag">${drafts.length}</span></div><p class="small-info">${state.active ? escape(state.active.title) : "Select a subject"}</p>${
       drafts
         .slice(0, 5)
         .map(
           (t) =>
-            `<button class="task-row" data-action="task-item" data-id="${escape(t.id)}"><span class="task-icon">${icon("edit")}</span><span><strong>${escape(t.title)}</strong><small>Draft · finish and publish</small></span></button>`,
+            `<button class="task-row" data-action="task-item" data-id="${escape(t.id)}"><span class="task-icon">${icon("edit")}</span><span><strong>${escape(t.title)}</strong><small>Draft</small></span></button>`,
         )
         .join("") ||
-      `<p class="small-info">${state.active && !editableSubject ? "Read-only access on this subject." : "No pending drafts in this subject."}</p>`
-    }</section><div class="separator"></div><section class="progress-box"><div class="eyebrow">AT A GLANCE</div><div class="row between"><span class="big">${publishedCount}</span><span class="tag">published entries</span></div><p>${drafts.length ? `${drafts.length} ${drafts.length === 1 ? "draft" : "drafts"} waiting to publish.` : "Knowledge grows, one lesson at a time."}</p></section></div>`;
+      `<p class="small-info">${state.active && !editableSubject ? "Read-only access." : "No pending drafts."}</p>`
+    }</section></div>`;
 }
 async function navigate(view, id) {
   if (state.account?.must_change_password && view !== "settings") return;
@@ -905,11 +912,12 @@ async function navigate(view, id) {
   const center = $("#center");
   if (view === "subjects") {
     const canExportAny = state.subjects.some((s) => canEditSubject(s));
+    const countSubtitle = `${state.subjects.length} ${state.subjects.length === 1 ? "subject" : "subjects"}${state.folders.length ? ` · ${state.folders.length} ${state.folders.length === 1 ? "folder" : "folders"}` : ""}`;
     center.innerHTML =
       header(
         "My subjects",
-        "A clear home for everything you organize and present.",
-        button(icon("import") + "Import", "import-package", 'aria-label="Import subject or repository package"', "quiet") +
+        countSubtitle,
+        button(icon("import") + "Import", "import-package", 'aria-label="Import subject or library package"', "quiet") +
           (canExportAny ? button(icon("export") + "Export all", "export-repository", 'aria-label="Export all editable subjects"', "quiet") : "") +
           button("+ New subject", "new-subject", "", "primary"),
       ) +
@@ -1040,16 +1048,16 @@ function renderSettings() {
   const pending = Boolean(state.account.must_change_password);
   const canExportAny = state.subjects.some((s) => canEditSubject(s));
   $("#center").innerHTML =
-    header("Settings", "Your workspace, backup transfer, and password security.") +
+    header("Settings", "Workspace storage, backup transfer, and account security.") +
     (pending
       ? `<div class="banner" role="status"><strong>Temporary password change required</strong>Choose a new 15–128 character passphrase different from your temporary password before accessing subjects.</div>`
       : "") +
-    `<div class="inline-form"><h3>${state.mode === "local" ? "Local test workspace" : "Organization workspace"}</h3><p class="small muted">${state.mode === "local" ? "This workspace is saved locally on this PC under %APPDATA%\\aeronautical-open-academy-desktop\\local-test-workspace\\academy.sqlite." : "Your account and subjects are managed by your organization’s Aeronautical Academy Repository server."}</p><p class="small">${escape(state.account.email)} · ${escape(isAdmin() ? "Administrator" : "Instructor")}</p><div class="form-actions">${button("Sign out all devices", "logout-all", "", "quiet")}</div></div>${pending ? "" : `<section id="transfer-card" class="inline-form"><h3>Export &amp; Import</h3><p class="small muted">Export editable subjects, rich content, pasted images, folder structure, and assessments as a verified <code>.aoa.json</code> package. Suggested filenames automatically include the subject or repository name and exact date and time of creation (<code>YYYY-MM-DD_HH-mm-ss</code>). Importing validates SHA-256 integrity and adds subjects without overwriting existing work.</p><div class="form-actions">${button(icon("import") + "Import package", "import-package", 'aria-label="Import subject or repository package"', "quiet")}${canExportAny ? button(icon("export") + "Export all subjects", "export-repository", 'aria-label="Export all editable subjects"', "primary") : ""}</div></section>`}<form id="password" class="inline-form"><h3>Update password</h3><label>Current password<span class="password-field"><input name="current" type="password" required autocomplete="current-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label>New password · 15–128 characters<span class="password-field"><input name="next" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="next" data-confirm="confirm"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">${state.mode === "local" ? "In the local workspace, you can update the built-in admin or instructor password using your current sign-in password." : "Updating your password signs out all active sessions on every device."}</p><div class="form-actions"><button class="primary">Update password & sign out</button></div></form>`;
+    `<div class="inline-form"><h3>${state.mode === "local" ? "Local workspace" : "Organization workspace"}</h3><p class="small muted">${state.mode === "local" ? "Saved locally at <code>%APPDATA%\\aeronautical-open-academy-desktop\\local-test-workspace\\academy.sqlite</code>." : "Managed by your organization’s Aeronautical Course Library server."}</p><p class="small">${escape(state.account.email)} · ${escape(isAdmin() ? "Administrator" : "Instructor")}</p><div class="form-actions">${button("Sign out all devices", "logout-all", "", "quiet")}</div></div>${pending ? "" : `<section id="transfer-card" class="inline-form"><h3>Export &amp; Import</h3><p class="small muted">Export editable subjects, rich content, images, folders, and assessments to a SHA-256 verified <code>.aoa.json</code> file stamped with creation date and time (<code>YYYY-MM-DD_HH-mm-ss</code>). Importing adds subjects without overwriting existing work.</p><div class="form-actions">${button(icon("import") + "Import package", "import-package", 'aria-label="Import subject or library package"', "quiet")}${canExportAny ? button(icon("export") + "Export all subjects", "export-repository", 'aria-label="Export all editable subjects"', "primary") : ""}</div></section>`}<form id="password" class="inline-form"><h3>Update password</h3><label>Current password<span class="password-field"><input name="current" type="password" required autocomplete="current-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label>New password · 15–128 characters<span class="password-field"><input name="next" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="next" data-confirm="confirm"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">${state.mode === "local" ? "Update your local admin or instructor password using your current sign-in password." : "Updating your password signs out all active sessions on every device."}</p><div class="form-actions"><button class="primary">Update password & sign out</button></div></form>`;
 }
 function renderHelp() {
   $("#center").innerHTML =
-    header("Repository guide", "Admin and instructor tools in Aeronautical Academy Repository.") +
-    `<div class="inline-form help-card"><h3>Navigation, collapsible panes &amp; saved workspace state</h3><p>Use the arrow buttons at the top of the left column (Alt+[ / Alt+]) to expand, restore, or collapse the navigation rail, and click the right-pane toggle in the top bar or right pane header (Alt+\\) to minimize or expand Announcements and Drafts without disturbing active drafts or scroll position. Press Ctrl+K or / to jump directly to subject or catalog search (Escape clears), and use the All / Materials / Assessments / Drafts pills in any subject toolbar to narrow entries instantly. Your minimized/expanded entries, collapsed sections, folders, pane widths, and active subject are saved per account and automatically restored when you sign out and sign back in. Administrators can organize subjects into nested folders (up to 5 levels deep) using + New folder and drag-and-drop.</p><h3>Export &amp; import packages</h3><p>Use Export in any editable subject header—or Export all and Import in My subjects or Settings—to save or transfer subjects with their multi-level entries, rich formatting, paragraph spacing, pasted images, schedules, assessments, and folder paths. Export filenames automatically include the date and time of creation (YYYY-MM-DD_HH-mm-ss) and a SHA-256 checksum verified before import. Importing always creates new subjects without overwriting existing work.</p><h3>Administrator subject access &amp; accounts</h3><p>Administrators create administrator and instructor accounts with strong 15–128 character passwords under Administration → Accounts and can update any account’s password at any time. Under Administration → Subject access, administrators assign instructors per subject as Read only or Editor and can suspend or activate access immediately. Any user can update their own password under Settings.</p><h3>Rich subject content &amp; pasted images</h3><p>Open an editable subject and click + Add in the top toolbar (or + Add material or examination at the bottom). Enter a Title, then type or paste formatted text from Word, Google Docs, or web pages—bold, italic, underline, headings, lists, and indentation are adopted and sanitized automatically. Press Ctrl+V inside the content box to paste screenshot snips, drop an image file, or click Image to insert a PNG, JPEG, WebP, or GIF image (up to 5 MB). Use Tab / Shift+Tab or the toolbar buttons to indent paragraphs, pick Compact, Normal, Relaxed, or Loose paragraph spacing, press Ctrl+Enter to save, or press Escape to cancel safely.</p><h3>Minimize entries &amp; drag across levels</h3><p>Click Minimize on any entry card—or Minimize all in the subject toolbar—to collapse cards to a clean outline without losing drafts. Drag the grip at the left of any entry to reorder it before/after entries at any level, drop onto the middle of a material to nest it inside (up to 4 levels deep), or move it back to top level. Keyboard shortcuts: Alt+↑/↓ reorders siblings, Alt+→ indents inside the preceding material, and Alt+← outdents up one level.</p><h3>Instructor-guided fullscreen presentation</h3><p>Click Play on any Quiz, Activity, or Examination card to present formatted questions and figures full screen with lettered options (A–F) only, Previous/Next arrows (or Space, PageDown, PageUp, and F for full screen), and an end-of-item confirmation dialog before revealing the class answer key (restricted to authoring editors and administrators).</p><h3>Current desktop scope and limitations</h3><p>This desktop application is designed for administrators and instructors. Local workspace data is saved under %APPDATA%\\aeronautical-open-academy-desktop\\local-test-workspace\\academy.sqlite; organization synchronization requires a deployed compatible backend. Use Schedule on any saved entry to set publication and due dates in Philippine time.</p></div>`;
+    header("Guide", `Aeronautical Course Library · v${state.version}`) +
+    `<div class="inline-form help-card"><h3>Keyboard shortcuts</h3><div class="shortcut-grid"><div class="shortcut-row"><span>Search subject or catalog</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>/</kbd></span></div><div class="shortcut-row"><span>Clear search or close editor</span><span><kbd>Esc</kbd></span></div><div class="shortcut-row"><span>Save active form</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div><div class="shortcut-row"><span>Left sidebar width</span><span><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></span></div><div class="shortcut-row"><span>Toggle side panel</span><span><kbd>Alt</kbd>+<kbd>\\</kbd></span></div><div class="shortcut-row"><span>Reorder or nest focused entry</span><span><kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></div><div class="shortcut-row"><span>Presenter slide navigation</span><span><kbd>←</kbd> <kbd>→</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>Space</kbd></span></div><div class="shortcut-row"><span>Presenter full screen</span><span><kbd>F</kbd></span></div></div><h3>Core workflows</h3><ul class="guide-list"><li><strong>Rich authoring:</strong> Click <strong>+ Add</strong> in any editable subject, paste formatted text or screenshot snips (<kbd>Ctrl</kbd>+<kbd>V</kbd>), adjust indent (<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd>) and paragraph spacing, and drag entries up to 4 levels deep.</li><li><strong>Fullscreen classroom presenter:</strong> Click <strong>Play</strong> on any Quiz, Activity, or Examination to project lettered options (A–F) or rich written prompts, with an end-of-item confirmation before showing answer keys.</li><li><strong>Portable packages:</strong> Use <strong>Export</strong> / <strong>Export all</strong> and <strong>Import</strong> for SHA-256 verified <code>.aoa.json</code> backups stamped with creation date and time.</li><li><strong>Administration:</strong> Organize subjects into folders via <strong>+ New folder</strong> &amp; drag-and-drop, assign per-subject instructor access (Read only / Editor), and manage passwords under <strong>Accounts</strong> and <strong>Settings</strong>.</li></ul></div>`;
 }
 function renderSubjectForm(edit = false) {
   const s = edit ? state.active : null;

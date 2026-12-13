@@ -99,7 +99,6 @@ try {
     await page.screenshot({ path: join(shotDir, "14-my-subjects-transfer.png"), fullPage: true });
   }
 
-  await page.getByText("MORE", { exact: true }).click();
   await page.locator('[data-action="settings"]').first().click();
   await waitIdle();
   await page.locator("#transfer-card").waitFor();

@@ -47,12 +47,12 @@ try {
     await idle();
   };
 
-  // 1. Verify application rename & minimal login window (zero instruction paragraphs).
+  // 1. Verify application rename, new icon crest, & minimal login window (zero instruction paragraphs).
   await page.waitForSelector('#signin[open]');
-  assert.equal(await page.title(), 'Aeronautical Academy Repository');
+  assert.equal(await page.title(), 'Aeronautical Course Library');
   const brand = await page.locator('.login-brand').textContent();
-  assert.match(brand, /AERONAUTICAL/i);
-  assert.match(brand, /ACADEMY REPOSITORY/i);
+  assert.match(brand, /Aeronautical Course Library/i);
+  assert.equal(await page.locator('#signin .brand-crest').getAttribute('src'), 'icon.svg');
   assert.equal(await page.locator('#org-hint').count(), 0);
   assert.equal(await page.locator('#signin p:not(#login-error)').count(), 0);
   await page.locator('#workspace').selectOption('organization');
@@ -65,7 +65,8 @@ try {
 
   // 2. Admin creates a co-instructor (verifying only Instructor/Admin roles exist, zero Student ID field, and password toggle) and grants read_only access.
   await loginDemo('admin');
-  assert.match(await page.locator('.sidebar-foot').textContent(), /Aeronautical Academy Repository/);
+  assert.match(await page.locator('.sidebar-foot').textContent(), /Aeronautical Course Library/);
+  assert.equal(await page.locator('.sidebar .brand-crest').getAttribute('src'), 'icon.svg');
   assert.equal(await page.locator('[data-action="learners"], [data-action="eligibility"], [data-action="results"], [data-action="discover"]').count(), 0);
   await action('accounts');
   await action('new-account');

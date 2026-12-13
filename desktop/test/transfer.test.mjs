@@ -22,7 +22,7 @@ test("export filenames include Windows-safe title slug and exact creation date &
   );
   assert.equal(
     buildExportFilename({ scope: "repository", createdAt: fixed }),
-    "Aeronautical-Academy-Repository_2026-11-24_14-05-09.aoa.json",
+    "Aeronautical-Course-Library_2026-11-24_14-05-09.aoa.json",
   );
 });
 

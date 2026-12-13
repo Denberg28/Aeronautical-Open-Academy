@@ -217,11 +217,10 @@ try {
   await page.locator('#confirm-yes').click();
   await idle();
 
-  // Instructor signs in with direct password (no forced password rotation) and updates own password in Settings.
+  // Instructor signs in with direct password (no forced password rotation) and updates own password in Settings (directly visible without MORE).
   await logout();
   await loginCredentials('finst@academy.test', directPass);
   assert.equal(await page.locator('#password').count(), 0);
-  await page.locator('.sidebar summary', { hasText: 'MORE' }).click();
   await page.locator('[data-action="settings"]').click();
   await idle();
   const finalPass = 'Instructor Self Updated Password 2026!';
@@ -235,23 +234,25 @@ try {
   await loginCredentials('finst@academy.test', finalPass);
   assert.match(await page.locator('.topbar').textContent(), /Flight Instructor/);
 
-  // 7. Workspace state persistence across logout/login + minimize right pane + frictionless shortcuts.
+  // 7. Workspace state persistence across logout/login + default 2-pane layout + optional right panel toggle + shortcuts.
   await logout();
   await loginDemo('instructor');
   const firstEntry = page.locator('article.material').first();
   const firstEntryId = await firstEntry.getAttribute('data-item');
   const rightbarWidth = () => page.locator('#rightbar').evaluate((el) => Math.round(el.getBoundingClientRect().width));
+  // Fresh session defaults to calm 2-pane layout with right panel minimized to slim rail.
   const initialRightW = await rightbarWidth();
-  assert.ok(initialRightW >= 240, `Expected expanded rightbar >= 240px, got ${initialRightW}`);
+  assert.ok(initialRightW <= 48, `Expected default minimized rightbar <= 48px, got ${initialRightW}`);
+  assert.equal(await page.locator('#rightbar .rightbar-body').isVisible(), false);
 
-  // Minimize an entry card, expand left column, and minimize the right pane.
+  // Minimize an entry card, expand left column, and expand the optional right panel.
   await firstEntry.locator('[data-action="toggle-entry"]').click();
   assert.equal(await firstEntry.locator('[data-entry-body]').isHidden(), true);
   await page.locator('[data-action="sidebar-widen"]').click();
   await page.locator('#rightbar [data-action="rightbar-toggle"]').click();
-  const collapsedRightW = await rightbarWidth();
-  assert.ok(collapsedRightW <= 48, `Expected minimized rightbar <= 48px, got ${collapsedRightW}`);
-  assert.equal(await page.locator('#rightbar .rightbar-body').isVisible(), false);
+  const expandedRightW = await rightbarWidth();
+  assert.ok(expandedRightW >= 240, `Expected expanded rightbar >= 240px, got ${expandedRightW}`);
+  assert.equal(await page.locator('#rightbar .rightbar-body').isVisible(), true);
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   if (shotsDir) await page.screenshot({ path: join(shotsDir, '16-rightbar-minimized.png') });
 
@@ -263,25 +264,25 @@ try {
   assert.equal(await page.locator('#search').inputValue(), '');
   assert.equal(await firstEntry.locator('[data-entry-body]').isHidden(), true);
 
-  // Logout and sign back in as Instructor: minimized entry, expanded sidebar, and minimized right pane persist!
+  // Logout and sign back in as Instructor: minimized entry, expanded sidebar, and expanded right pane persist!
   await logout();
   await loginDemo('instructor');
   assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('sidebar-expanded')), true);
-  assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('rightbar-collapsed')), true);
-  assert.ok((await rightbarWidth()) <= 48);
+  assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('rightbar-collapsed')), false);
+  assert.ok((await rightbarWidth()) >= 240);
   assert.equal(await page.locator(`[data-item="${firstEntryId}"] [data-entry-body]`).isHidden(), true);
 
-  // Verify Alt+\ expands the right pane cleanly and saves state.
+  // Verify Alt+\ minimizes the right pane cleanly back to the slim rail and saves state.
   await page.locator('#center').click({ position: { x: 20, y: 20 } });
   await page.keyboard.press('Alt+\\');
-  assert.ok((await rightbarWidth()) >= 240);
-  assert.equal(await page.locator('#rightbar .rightbar-body').isVisible(), true);
+  assert.ok((await rightbarWidth()) <= 48);
+  assert.equal(await page.locator('#rightbar .rightbar-body').isVisible(), false);
 
-  // Per-account isolation: Admin must NOT inherit Instructor's minimized entry or expanded sidebar.
+  // Per-account isolation: Admin must NOT inherit Instructor's minimized entry or expanded sidebar, and starts in clean 2-pane default.
   await logout();
   await loginDemo('admin');
   assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('sidebar-expanded')), false);
-  assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('rightbar-collapsed')), false);
+  assert.equal(await page.locator('#app').evaluate((el) => el.classList.contains('rightbar-collapsed')), true);
   assert.equal(await page.locator(`[data-item="${firstEntryId}"] [data-entry-body]`).isVisible(), true);
 
   // 8. Streamlined workflow checks: filter pills, quick + Add, Escape cancel, Ctrl+Enter save, My subjects search, and click-through toast.

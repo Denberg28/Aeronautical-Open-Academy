@@ -71,6 +71,11 @@ async function boot() {
           "/editor.js": "editor.js",
           "/style.css": "style.css",
         };
+        if (url.host === "app" && (url.pathname === "/icon.svg" || url.pathname === "/icon.png")) {
+          return net.fetch(
+            pathToFileURL(join(root, "assets", url.pathname.slice(1))).href,
+          );
+        }
         if(url.host==='app'&&/^\/pdfjs\/(?:pdf(?:\.worker)?\.mjs|(?:cmaps|wasm|standard_fonts)\/[a-zA-Z0-9_.-]+)$/.test(url.pathname))
           return net.fetch(pathToFileURL(join(root,'vendor','pdfjs',url.pathname.slice(7))).href);
         if (url.host !== "app" || !files[url.pathname])
@@ -90,8 +95,9 @@ async function boot() {
         height: 960,
         minWidth: 1060,
         minHeight: 720,
-        backgroundColor: "#f5f7fb",
-        title: "Aeronautical Academy Repository",
+        backgroundColor: "#f7f9fc",
+        title: "Aeronautical Course Library",
+        icon: join(root, "assets", process.platform === "win32" ? "icon.ico" : "icon.png"),
         autoHideMenuBar: true,
         webPreferences: {
           preload: join(root, "preload.cjs"),
@@ -118,7 +124,7 @@ async function boot() {
           defaultId: 0,
           cancelId: 0,
           title: "Unsaved work",
-          message: "Close Aeronautical Academy Repository and discard your unsaved text?",
+          message: "Close Aeronautical Course Library and discard your unsaved text?",
         });
         if (choice === 1) event.preventDefault();
       });
@@ -288,7 +294,7 @@ async function boot() {
       }
     } catch (error) {
       if (!smoke && !automated)
-        dialog.showErrorBox("Aeronautical Academy Repository could not start", error.message);
+        dialog.showErrorBox("Aeronautical Course Library could not start", error.message);
       console.error(error.message);
       app.exit(1);
     }
