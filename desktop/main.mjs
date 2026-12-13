@@ -143,7 +143,11 @@ async function boot() {
           }
         });
       const pendingImports = new Map();
-      register("academy:login", async (data) => ({...await bridge.login(data), version:app.getVersion()}));
+      const IMPORT_TTL_MS = 15 * 60 * 1000;
+      register("academy:login", async (data) => {
+        pendingImports.clear();
+        return { ...await bridge.login(data), version: app.getVersion() };
+      });
       register("academy:request", (path, options) =>
         bridge.request(path, options),
       );
@@ -154,8 +158,12 @@ async function boot() {
       register("academy:sync", () => bridge.sync());
       register("academy:read-material", (id, revision) => bridge.readMaterial(id, revision));
       register("academy:upload-material", async (id, version) => {
-        const item=(await bridge.request(`/v1/items/${id}`)).item;
-        if(!bridge.account||item.can_edit===false||!(bridge.account.role==='admin'||bridge.account.role==='instructor'&&item.owner_id===bridge.account.id))throw new Error('Instructor access required.');
+        const item = (await bridge.request(`/v1/items/${id}`)).item;
+        const canUpload =
+          bridge.account?.role === "admin" ||
+          (bridge.account?.role === "instructor" &&
+            (item.can_edit === true || (item.can_edit === undefined && item.owner_id === bridge.account.id)));
+        if (!bridge.account || !canUpload) throw new Error("Editor or administrator access required.");
         const selected=await dialog.showOpenDialog(window,{title:'Upload PDF material',properties:['openFile'],filters:[{name:'PDF',extensions:['pdf']}]});
         if(selected.canceled)return {canceled:true};
         if((await stat(selected.filePaths[0])).size>50*1024*1024)throw new Error('Choose a PDF up to 50 MiB.');
@@ -194,9 +202,9 @@ async function boot() {
           targetPath = join(process.env.ACADEMY_TEST_DATA, pkg.filename);
         } else {
           const saved = await dialog.showSaveDialog(window, {
-            title: scope === "repository" ? "Export repository backup" : "Export subject package",
+            title: scope === "repository" ? "Export course library backup" : "Export subject package",
             defaultPath: join(app.getPath("documents"), pkg.filename),
-            filters: [{ name: "Aeronautical Academy Export", extensions: ["aoa.json", "json"] }],
+            filters: [{ name: "Aeronautical Course Library Export", extensions: ["aoa.json", "json"] }],
           });
           if (saved.canceled || !saved.filePath) return { canceled: true };
           targetPath = saved.filePath;
@@ -241,9 +249,9 @@ async function boot() {
           }
         } else {
           const selected = await dialog.showOpenDialog(window, {
-            title: "Import subject or repository package",
+            title: "Import subject or library package",
             properties: ["openFile"],
-            filters: [{ name: "Aeronautical Academy Export", extensions: ["aoa.json", "json"] }],
+            filters: [{ name: "Aeronautical Course Library Export", extensions: ["aoa.json", "json"] }],
           });
           if (selected.canceled || !selected.filePaths.length) return { canceled: true };
           filePath = selected.filePaths[0];
@@ -254,23 +262,37 @@ async function boot() {
         }
         const raw = await readFile(filePath);
         const { payload, summary } = parseAndValidateImport(raw, basename(filePath));
+        const now = Date.now();
+        for (const [key, entry] of pendingImports) {
+          if (now - entry.createdAt > IMPORT_TTL_MS) pendingImports.delete(key);
+        }
         while (pendingImports.size >= 5) {
           const oldest = pendingImports.keys().next().value;
           pendingImports.delete(oldest);
         }
         const importId = randomUUID();
-        pendingImports.set(importId, payload);
+        pendingImports.set(importId, {
+          payload,
+          accountId: bridge.account.id,
+          createdAt: now,
+        });
         return { canceled: false, importId, summary };
       });
       register("academy:commit-import", async (importId) => {
-        if (typeof importId !== "string" || !pendingImports.has(importId)) {
+        const entry = typeof importId === "string" ? pendingImports.get(importId) : null;
+        if (
+          !entry ||
+          !bridge.account ||
+          entry.accountId !== bridge.account.id ||
+          Date.now() - entry.createdAt > IMPORT_TTL_MS
+        ) {
+          if (typeof importId === "string") pendingImports.delete(importId);
           const err = new Error("Import session expired. Select the export file again.");
           err.status = 400;
           throw err;
         }
-        const payload = pendingImports.get(importId);
         pendingImports.delete(importId);
-        return importPackage(bridge, payload);
+        return importPackage(bridge, entry.payload);
       });
       register("academy:cancel-import", (importId) => {
         if (typeof importId === "string") pendingImports.delete(importId);

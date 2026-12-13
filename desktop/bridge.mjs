@@ -213,7 +213,10 @@ export class AcademyBridge {
       this.account = null;
     }
     if (!response.ok) {
-      const error = JSON.parse((await responseBytes(response,65536)).toString("utf8"));
+      let error = {};
+      try {
+        error = JSON.parse((await responseBytes(response, 65536)).toString("utf8"));
+      } catch { /* Reverse proxy or gateway may return non-JSON HTML errors. */ }
       const err = new Error(
         error.error || error.message || `Request failed (${response.status}).`,
       );
@@ -342,8 +345,9 @@ export class AcademyBridge {
       headers:{Authorization:'Bearer '+this.token,'Content-Type':'application/pdf','X-Item-Version':String(version),
         ...(this.mode==='local'?{'X-Academy-Desktop':this.local.accessKey}:{})}});
     if(identity!==this.origin+'|'+this.token)throw new Error('The session changed during upload.');
-    const result=JSON.parse((await responseBytes(response,65536)).toString('utf8'));
-    if(!response.ok){const error=new Error(result.error||'Upload failed.');error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
+    let result = {};
+    try { result = JSON.parse((await responseBytes(response, 65536)).toString("utf8")); } catch { /* Non-JSON gateway error. */ }
+    if(!response.ok){const error=new Error(result.error||`Upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
     return result;
   }
   async uploadImage(subjectId, bytes) {
@@ -358,8 +362,9 @@ export class AcademyBridge {
       headers:{Authorization:'Bearer '+this.token,'Content-Type':mime,
         ...(this.mode==='local'?{'X-Academy-Desktop':this.local.accessKey}:{})}});
     if(identity!==this.origin+'|'+this.token){const error=new Error('The session changed. Sign in again.');error.status=401;throw error;}
-    const result=JSON.parse((await responseBytes(response,65536)).toString('utf8'));
-    if(!response.ok){const error=new Error(result.error||'Image upload failed.');error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
+    let result = {};
+    try { result = JSON.parse((await responseBytes(response, 65536)).toString("utf8")); } catch { /* Non-JSON gateway error. */ }
+    if(!response.ok){const error=new Error(result.error||`Image upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
     return {...result,dataUrl:`data:${mime};base64,${bytes.toString('base64')}`};
   }
   async readImage({ itemId, subjectId, imageId }) {

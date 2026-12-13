@@ -98,7 +98,11 @@ window.academyEditor = (() => {
       const alt = String(node.getAttribute("alt") || "Pasted image").replace(/[\r\n\t]+/g, " ").trim().slice(0, 160);
       img.setAttribute("alt", alt || "Pasted image");
       img.setAttribute("draggable", "false");
-      if (keepEditorControls && node.src && node.src.startsWith("data:image/")) {
+      if (
+        keepEditorControls &&
+        typeof node.src === "string" &&
+        /^data:image\/(?:png|jpeg|webp|gif);base64,[A-Za-z0-9+/=]+$/.test(node.src)
+      ) {
         img.src = node.src;
       }
       return img;

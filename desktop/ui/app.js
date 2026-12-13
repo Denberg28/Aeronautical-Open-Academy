@@ -1402,7 +1402,7 @@ document.addEventListener("click", (event) => {
       if (
         !(await confirmAction(
           "Delete folder?",
-          `Remove folder “${folder.name}”? Subjects and subfolders inside will move up one level; no subjects or repository content will be deleted.`,
+          `Remove folder “${folder.name}”? Subjects and subfolders inside will move up one level; no subjects or course content will be deleted.`,
           "Delete folder",
         ))
       )
@@ -1461,7 +1461,7 @@ document.addEventListener("click", (event) => {
     if (action === "add") {
       if (!(await leaveDraft())) return;
       const parentId = target.dataset.parent || "";
-      if (parentId && !state.treeSupported) throw new Error("Update the repository service to use nested entries.");
+      if (parentId && !state.treeSupported) throw new Error("Update the course library service to use nested entries.");
       state.compose = { parentId, kind: parentId ? "activity" : "material" };
       renderComposer();
       revealNearby($("#composer"));
