@@ -357,6 +357,11 @@ try {
   await page.locator("#announcement [name=body]").fill("Bring your notes.");
   await submit("#announcement");
   await page
+    .locator("#center")
+    .getByRole("heading", { name: "Next class", exact: true })
+    .waitFor();
+  await page.locator('#rightbar [data-action="rightbar-toggle"]').click();
+  await page
     .locator("#rightbar")
     .getByRole("heading", { name: "Next class", exact: true })
     .waitFor();

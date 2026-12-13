@@ -52,7 +52,7 @@ export function buildExportFilename({ scope = "subject", title = "", createdAt =
   const ts = formatCreationTimestamp(createdAt);
   const base =
     scope === "repository"
-      ? "Aeronautical-Academy-Repository"
+      ? "Aeronautical-Course-Library"
       : slugifyTitle(title, "Subject");
   return `${base}_${ts.stamp}.aoa.json`;
 }
@@ -273,7 +273,7 @@ export async function buildExportPackage(bridge, { scope = "subject", subjectId 
 
   const payload = {
     format: FORMAT_ID,
-    app: "Aeronautical Academy Repository",
+    app: "Aeronautical Course Library",
     app_version: appVersion,
     scope,
     created_at: ts.iso,
@@ -335,7 +335,7 @@ export function parseAndValidateImport(rawInput, filename = "") {
     failImport("Invalid export package format.");
   }
   if (parsed.format !== FORMAT_ID) {
-    failImport("Unsupported file format. Select an Aeronautical Academy Repository (.aoa.json) export file.");
+    failImport("Unsupported file format. Select an Aeronautical Course Library (.aoa.json) export file.");
   }
   if (!["subject", "repository"].includes(parsed.scope)) {
     failImport("Invalid export scope.");

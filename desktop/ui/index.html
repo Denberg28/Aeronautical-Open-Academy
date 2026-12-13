@@ -7,7 +7,8 @@
       http-equiv="Content-Security-Policy"
       content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
     />
-    <title>Aeronautical Academy Repository</title>
+    <title>Aeronautical Course Library</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
     <link rel="stylesheet" href="style.css" />
     <script src="reader.js" defer></script>
     <script src="schedule.js" defer></script>
@@ -20,8 +21,11 @@
     <div id="toast" role="status" aria-live="polite"></div>
     <dialog id="signin" aria-labelledby="signin-title">
       <div class="login-brand">
-        <span class="brand-mark">A</span
-        ><span>AERONAUTICAL<br />ACADEMY REPOSITORY</span>
+        <img class="brand-crest" src="icon.svg" alt="" />
+        <div class="brand-copy">
+          <span class="brand-title">Aeronautical Course Library</span>
+          <span class="brand-sub">Course Management &amp; Presenter</span>
+        </div>
       </div>
       <h1 id="signin-title">Sign in</h1>
       <form id="login-form">

@@ -249,7 +249,7 @@ export class AcademyBridge {
       } catch { /* Best-effort session cleanup for rejected role. */ }
       this.token = "";
       this.account = null;
-      const err = new Error("Aeronautical Academy Repository desktop is for administrators and instructors only.");
+      const err = new Error("Aeronautical Course Library desktop is for administrators and instructors only.");
       err.status = 403;
       throw err;
     }
