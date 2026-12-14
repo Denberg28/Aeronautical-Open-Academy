@@ -23,7 +23,7 @@ try{
  application=await _electron.launch({args:[resolve(import.meta.dirname,'..'),'--no-sandbox','--disable-gpu',...(process.platform==='linux'&&!process.env.DISPLAY?['--ozone-platform=headless']:[])],
   env:{...process.env,ACADEMY_TEST_DATA:directory,ACADEMY_TEST_LEGACY_SEED:'1',ACADEMY_TEST_PDFS:'1'},timeout:30000});
  const page=await application.firstWindow();page.setDefaultTimeout(20000);
- const login=async role=>{await page.locator(`[data-demo="${role}"]`).click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .center');await page.waitForFunction(()=>!document.body.classList.contains('working'));};
+ const login=async role=>{await page.locator('#login-form [name=username]').fill(role);await page.locator('#login-form [name=password]').fill(role);await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .center');await page.waitForFunction(()=>!document.body.classList.contains('working'));};
  await login('instructor');
  // Expiry locks the editor; signing back into the same authorized account restores it.
  await page.locator('[data-action="add"][data-parent=""]').first().click();

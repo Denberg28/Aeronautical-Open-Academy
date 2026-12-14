@@ -224,7 +224,14 @@ export function openDatabase(path){
     END;
     PRAGMA user_version=15; COMMIT;`);}catch(error){if(db.isTransaction)db.exec('ROLLBACK;');db.close();throw error;}}
   if(db.prepare('PRAGMA quick_check').all().some(row=>row.quick_check!=='ok')||db.prepare('PRAGMA foreign_key_check').all().length){db.close();throw new Error('Database integrity check failed. Restore a verified backup.');}
-  db.exec('PRAGMA busy_timeout=5000;');
+  db.exec(`PRAGMA busy_timeout=5000;
+    PRAGMA synchronous=NORMAL;
+    PRAGMA temp_store=MEMORY;
+    PRAGMA cache_size=-16000;
+    PRAGMA wal_autocheckpoint=1000;
+    CREATE INDEX IF NOT EXISTS announcements_active ON announcements(archived,created_at DESC);
+    CREATE INDEX IF NOT EXISTS item_images_orphan ON item_images(item_id,created_at) WHERE item_id IS NULL;
+    CREATE INDEX IF NOT EXISTS audit_created ON audit(created_at DESC);`);
 
   return db;
 }

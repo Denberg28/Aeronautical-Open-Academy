@@ -1,6 +1,6 @@
 "use strict";
 const desktopApi = Object.fromEntries(
-  ["login", "request", "logout", "openLink", "inspectLink", "sync", "uploadMaterial", "uploadImage", "pickImage", "readImage", "exportPackage", "previewImport", "commitImport", "cancelImport"].map((method) => [method, async (...args) => {
+  ["login", "request", "logout", "openLink", "inspectLink", "sync", "uploadMaterial", "uploadImage", "pickImage", "readImage", "exportPackage", "previewImport", "commitImport", "cancelImport", "setFullscreen"].map((method) => [method, async (...args) => {
     const result = await window.academy[method](...args);
     if (!result.ok) {
       const error = new Error(result.error);
@@ -177,14 +177,17 @@ function toast(message, kind = "") {
 }
 function showLogin() {
   $("#app").hidden = true;
-  const pass = $("#login-form")?.elements.password;
+  const form = $("#login-form");
+  const pass = form?.elements.password;
   const toggle = $("#toggle-password");
+  if ($("#login-error")) $("#login-error").textContent = "";
   if (pass) pass.type = "password";
   if (toggle) {
     toggle.textContent = "Show";
     toggle.setAttribute("aria-pressed", "false");
   }
   if (!$("#signin").open) $("#signin").showModal();
+  form?.elements.username?.focus();
 }
 let pendingFocus = null;
 function focusAfterAct(selector, options = { preventScroll: true }) {
@@ -470,9 +473,10 @@ function shell() {
   renderRight();
   syncRightbarState();
 }
-async function refreshData() {
-  const me=await api("/v1/me");
-  state.account=me.account;state.capabilities=me.capabilities||{};
+async function refreshData({ meData = null } = {}) {
+  const me = meData || (await api("/v1/me"));
+  state.account = me.account;
+  state.capabilities = me.capabilities || {};
   const [subjects, announcements] = await Promise.all([
     api("/v1/subjects"),
     api("/v1/announcements"),
@@ -1061,14 +1065,14 @@ function renderSettings() {
   $("#center").innerHTML =
     header("Settings", "Workspace storage, backup transfer, and account security.") +
     (pending
-      ? `<div class="banner" role="status"><strong>Temporary password change required</strong>Choose a new 15–128 character passphrase different from your temporary password before accessing subjects.</div>`
+      ? `<div class="banner" role="status"><strong>Temporary password change required</strong>Choose a new 5–128 character password different from your temporary password before accessing subjects.</div>`
       : "") +
-    `<div class="inline-form"><h3>${state.mode === "local" ? "Local workspace" : "Organization workspace"}</h3><p class="small muted">${state.mode === "local" ? "Saved locally at <code>%APPDATA%\\aeronautical-open-academy-desktop\\local-test-workspace\\academy.sqlite</code>." : "Managed by your organization’s Aeronautical Course Library server."}</p><p class="small">${escape(state.account.email)} · ${escape(isAdmin() ? "Administrator" : "Instructor")}</p><div class="form-actions">${button("Sign out all devices", "logout-all", "", "quiet")}</div></div>${pending ? "" : `<section id="transfer-card" class="inline-form"><h3>Export &amp; Import</h3><p class="small muted">Export editable subjects, rich content, images, folders, and assessments to a SHA-256 verified <code>.aoa.json</code> file stamped with creation date and time (<code>YYYY-MM-DD_HH-mm-ss</code>). Importing adds subjects without overwriting existing work.</p><div class="form-actions">${button(icon("import") + "Import package", "import-package", 'aria-label="Import subject or library package"', "quiet")}${canExportAny ? button(icon("export") + "Export all subjects", "export-repository", 'aria-label="Export all editable subjects"', "primary") : ""}</div></section>`}<form id="password" class="inline-form"><h3>Update password</h3><label>Current password<span class="password-field"><input name="current" type="password" required autocomplete="current-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label>New password · 15–128 characters<span class="password-field"><input name="next" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="next" data-confirm="confirm"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">${state.mode === "local" ? "Update your local admin or instructor password using your current sign-in password." : "Updating your password signs out all active sessions on every device."}</p><div class="form-actions"><button class="primary">Update password & sign out</button></div></form>`;
+    `<div class="inline-form"><h3>${state.mode === "local" ? "Local workspace" : "Organization workspace"}</h3><p class="small muted">${state.mode === "local" ? "Saved locally at <code>%APPDATA%\\aeronautical-open-academy-desktop\\local-test-workspace\\academy.sqlite</code>." : "Managed by your organization’s Aeronautical Course Library server."}</p><p class="small">${escape(state.account.email)} · ${escape(isAdmin() ? "Administrator" : "Instructor")}</p><div class="form-actions">${button("Sign out all devices", "logout-all", "", "quiet")}</div></div>${pending ? "" : `<section id="transfer-card" class="inline-form"><h3>Export &amp; Import</h3><p class="small muted">Export editable subjects, rich content, images, folders, and assessments to a SHA-256 verified <code>.aoa.json</code> file stamped with creation date and time (<code>YYYY-MM-DD_HH-mm-ss</code>). Importing adds subjects without overwriting existing work.</p><div class="form-actions">${button(icon("import") + "Import package", "import-package", 'aria-label="Import subject or library package"', "quiet")}${canExportAny ? button(icon("export") + "Export all subjects", "export-repository", 'aria-label="Export all editable subjects"', "primary") : ""}</div></section>`}<form id="password" class="inline-form"><h3>Update password</h3><label>Current password<span class="password-field"><input name="current" type="password" required autocomplete="current-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label>New password · 5–128 characters<span class="password-field"><input name="next" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="next" data-confirm="confirm"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">${state.mode === "local" ? "Update your local admin or instructor password using your current sign-in password." : "Updating your password signs out all active sessions on every device."}</p><div class="form-actions"><button class="primary">Update password & sign out</button></div></form>`;
 }
 function renderHelp() {
   $("#center").innerHTML =
     header("Guide", `Aeronautical Course Library · v${state.version}`) +
-    `<div class="inline-form help-card"><h3>Keyboard shortcuts</h3><div class="shortcut-grid"><div class="shortcut-row"><span>Search subject or catalog</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>/</kbd></span></div><div class="shortcut-row"><span>Clear search or close editor</span><span><kbd>Esc</kbd></span></div><div class="shortcut-row"><span>Save active form</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div><div class="shortcut-row"><span>Left sidebar width</span><span><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></span></div><div class="shortcut-row"><span>Toggle side panel</span><span><kbd>Alt</kbd>+<kbd>\\</kbd></span></div><div class="shortcut-row"><span>Reorder or nest focused entry</span><span><kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></div><div class="shortcut-row"><span>Presenter slide navigation</span><span><kbd>←</kbd> <kbd>→</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>Space</kbd></span></div><div class="shortcut-row"><span>Presenter full screen</span><span><kbd>F</kbd></span></div></div><h3>Core workflows</h3><ul class="guide-list"><li><strong>Rich authoring:</strong> Click <strong>+ Add</strong> in any editable subject, paste formatted text or screenshot snips (<kbd>Ctrl</kbd>+<kbd>V</kbd>), adjust indent (<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd>) and paragraph spacing, and drag entries up to 4 levels deep.</li><li><strong>Fullscreen classroom presenter:</strong> Click <strong>Play</strong> on any Quiz, Activity, or Examination to project lettered options (A–F) or rich written prompts, with an end-of-item confirmation before showing answer keys.</li><li><strong>Portable packages:</strong> Use <strong>Export</strong> / <strong>Export all</strong> and <strong>Import</strong> for SHA-256 verified <code>.aoa.json</code> backups stamped with creation date and time.</li><li><strong>Administration:</strong> Organize subjects into folders via <strong>+ New folder</strong> &amp; drag-and-drop, assign per-subject instructor access (Read only / Editor), and manage passwords under <strong>Accounts</strong> and <strong>Settings</strong>.</li></ul></div>`;
+    `<div class="inline-form help-card"><h3>Keyboard shortcuts</h3><div class="shortcut-grid"><div class="shortcut-row"><span>Search subject or catalog</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd> / <kbd>/</kbd></span></div><div class="shortcut-row"><span>Clear search or close editor</span><span><kbd>Esc</kbd></span></div><div class="shortcut-row"><span>Save active form</span><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span></div><div class="shortcut-row"><span>Left sidebar width</span><span><kbd>Alt</kbd>+<kbd>[</kbd> / <kbd>Alt</kbd>+<kbd>]</kbd></span></div><div class="shortcut-row"><span>Toggle side panel</span><span><kbd>Alt</kbd>+<kbd>\\</kbd></span></div><div class="shortcut-row"><span>Reorder or nest focused entry</span><span><kbd>Alt</kbd>+<kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd></span></div><div class="shortcut-row"><span>Presenter slide navigation</span><span><kbd>←</kbd> <kbd>→</kbd> / <kbd>PgUp</kbd> <kbd>PgDn</kbd> / <kbd>Space</kbd></span></div><div class="shortcut-row"><span>Presenter tools (Pointer / Laser / Pen / Eraser)</span><span><kbd>V</kbd> / <kbd>L</kbd> / <kbd>P</kbd> / <kbd>E</kbd></span></div><div class="shortcut-row"><span>Presenter zoom &amp; ink reset</span><span><kbd>+</kbd> <kbd>-</kbd> <kbd>0</kbd> · <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>C</kbd></span></div><div class="shortcut-row"><span>Presenter full screen</span><span><kbd>F</kbd></span></div></div><h3>Core workflows</h3><ul class="guide-list"><li><strong>Rich authoring:</strong> Click <strong>+ Add</strong> in any editable subject, paste formatted text or screenshot snips (<kbd>Ctrl</kbd>+<kbd>V</kbd>), adjust indent (<kbd>Tab</kbd> / <kbd>Shift</kbd>+<kbd>Tab</kbd>) and paragraph spacing, and drag entries up to 4 levels deep.</li><li><strong>Fullscreen slide presenter:</strong> Click <strong>Play</strong> on any Quiz, Activity, or Examination to launch fullscreen slides with Laser pointer, Pen annotations, Eraser, and Zoom In/Out, plus an end-of-item confirmation before showing answer keys.</li><li><strong>Portable packages:</strong> Use <strong>Export</strong> / <strong>Export all</strong> and <strong>Import</strong> for SHA-256 verified <code>.aoa.json</code> backups stamped with creation date and time.</li><li><strong>Administration:</strong> Organize subjects into folders via <strong>+ New folder</strong> &amp; drag-and-drop, assign per-subject instructor access (Read only / Editor), and manage passwords under <strong>Accounts</strong> and <strong>Settings</strong>.</li></ul></div>`;
 }
 function renderSubjectForm(edit = false) {
   const s = edit ? state.active : null;
@@ -1181,10 +1185,11 @@ async function reorder(ids, anchorId, {movedId = anchorId, placement} = {}) {
 
 $("#login-form").addEventListener("submit", (e) => {
   e.preventDefault();
+  const form = e.target;
+  const submit = form.querySelector("button[type=submit]");
+  if (submit?.disabled || state.busy) return;
   act(async () => {
-    const form = e.target;
     $("#login-error").textContent = "";
-    const submit = form.querySelector("button[type=submit]");
     submit.disabled = true;
     try {
       const session = await desktopApi.login(
@@ -1226,7 +1231,6 @@ $("#signin").addEventListener("cancel", (e) => e.preventDefault());
 $("#workspace").addEventListener("change", () => {
   const remote = $("#workspace").value === "organization";
   $("#origin-label").hidden = !remote;
-  $("#demo-hint").hidden = remote;
   $("#login-form").elements.origin.required = remote;
   $("#login-form").elements.username.value = "";
   $("#login-form").elements.password.value = "";
@@ -1241,13 +1245,6 @@ $("#toggle-password")?.addEventListener("click", () => {
   input.focus();
 });
 document.addEventListener("click", (event) => {
-  const demo = event.target.closest("[data-demo]");
-  if (demo) {
-    $("#login-form").elements.username.value = demo.dataset.demo;
-    $("#login-form").elements.password.value = demo.dataset.demo;
-    $("#login-form button[type=submit]")?.focus();
-    return;
-  }
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const { action, id } = target.dataset;
@@ -1352,7 +1349,10 @@ document.addEventListener("click", (event) => {
     if (!state.account) return;
     const item = state.items.find((entry) => entry.id === id);
     if (!item || item.kind === "material") return;
-    window.academyPresenter?.open(item, state.active?.title || "", { readImage: desktopApi.readImage });
+    window.academyPresenter?.open(item, state.active?.title || "", {
+      readImage: desktopApi.readImage,
+      setFullscreen: desktopApi.setFullscreen,
+    });
     return;
   }
   if (action === "toggle-field-password" || action === "toggle-confirm-password") {
@@ -1513,11 +1513,11 @@ document.addEventListener("click", (event) => {
       if(state.dirty){toast("Finish or save your draft before syncing.");return;}
       const position=capturePosition(),id=state.active?.id;
       const receipt=await desktopApi.sync();state.account=receipt.account;
-      await refreshData();
+      await refreshData({ meData: { account: receipt.account, capabilities: receipt.capabilities } });
       if(id&&state.subjects.some(subject=>subject.id===id))await loadSubject(id);
       else{state.active=null;state.items=[];}
       await navigate(state.view,id);restorePosition(position);
-      toast(state.mode==="local"?"Local test data refreshed. Organization sharing uses the server workspace.":"Synced · subjects, folders and materials refreshed.");
+      toast(state.mode==="local"?"Local workspace refreshed. Organization sharing uses the server workspace.":"Synced · subjects, folders and materials refreshed.");
     }
     if (action === "refresh") {
       if (!(await leaveDraft())) return;
@@ -1735,12 +1735,12 @@ document.addEventListener("click", (event) => {
     if (action === "new-account") {
       if (!(await leaveDraft())) return;
       $("#account-form-slot").innerHTML =
-        `<form id="new-account" class="inline-form"><h3>Create account</h3><div class="form-grid"><label>Name<input name="name" maxlength="100" required></label><label>Email<input name="email" type="email" maxlength="254" required></label></div><label>Role<select name="role"><option value="instructor">Instructor</option><option value="admin">Administrator</option></select></label><label>Password · 15–128 characters<span class="password-field"><input name="password" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="password" data-confirm="confirm_password"', "quiet")}</span></label><label>Confirm password<span class="password-field"><input name="confirm_password" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">Create an administrator or instructor account. New accounts rotate their initial password at first sign-in.</p><div class="form-actions">${button("Cancel", "cancel-account", "", "quiet")}<button class="primary">Create account</button></div></form>`;
+        `<form id="new-account" class="inline-form"><h3>Create account</h3><div class="form-grid"><label>Name<input name="name" maxlength="100" required></label><label>Email<input name="email" type="email" maxlength="254" required></label></div><label>Role<select name="role"><option value="instructor">Instructor</option><option value="admin">Administrator</option></select></label><label>Password · 5–128 characters<span class="password-field"><input name="password" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="password" data-confirm="confirm_password"', "quiet")}</span></label><label>Confirm password<span class="password-field"><input name="confirm_password" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><p class="small muted">Create an administrator or instructor account. New accounts rotate their initial password at first sign-in.</p><div class="form-actions">${button("Cancel", "cancel-account", "", "quiet")}<button class="primary">Create account</button></div></form>`;
     }
     if (action === "reset-password") {
       if (!(await leaveDraft())) return;
       $("#account-form-slot").innerHTML =
-        `<form id="reset-password-form" class="inline-form" data-id="${escape(id)}"><h3>Update password · ${escape(target.dataset.name || "Account")}</h3><label>New password · 15–128 characters<span class="password-field"><input name="password" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="password" data-confirm="confirm_password"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm_password" type="password" minlength="15" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label class="choice"><input type="checkbox" name="require_change" checked>Require password change at next sign-in</label><p class="small muted">All active sessions for this user are signed out immediately after saving.</p><div class="form-actions">${button("Cancel", "cancel-account", "", "quiet")}<button class="primary">Update password</button></div></form>`;
+        `<form id="reset-password-form" class="inline-form" data-id="${escape(id)}"><h3>Update password · ${escape(target.dataset.name || "Account")}</h3><label>New password · 5–128 characters<span class="password-field"><input name="password" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-field-password", 'aria-pressed="false"', "quiet")}${button("Generate", "generate-password", 'data-target="password" data-confirm="confirm_password"', "quiet")}</span></label><label>Confirm new password<span class="password-field"><input name="confirm_password" type="password" minlength="5" maxlength="128" required autocomplete="new-password">${button("Show", "toggle-confirm-password", 'aria-pressed="false"', "quiet")}</span></label><label class="choice"><input type="checkbox" name="require_change" checked>Require password change at next sign-in</label><p class="small muted">All active sessions for this user are signed out immediately after saving.</p><div class="form-actions">${button("Cancel", "cancel-account", "", "quiet")}<button class="primary">Update password</button></div></form>`;
     }
     if (action === "cancel-account") {
       if (!(await leaveDraft())) return;

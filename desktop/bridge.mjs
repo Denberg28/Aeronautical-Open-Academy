@@ -181,10 +181,19 @@ export class AcademyBridge {
     this.token = "";
     this.mode = "local";
     this.account = null;
+    this.getCache = new Map();
+    this.syncInFlight = null;
+  }
+  clearCache() {
+    this.getCache.clear();
   }
   async fetch(path, options = {}, binary = false) {
     const method = validateRequest(path, options);
     const identity = this.origin + "|" + this.token;
+    const isConditionalGet = !binary && method === "GET" && Boolean(this.token);
+    const cacheKey = isConditionalGet ? `${identity}|${path}` : "";
+    const cached = isConditionalGet ? this.getCache.get(cacheKey) : null;
+    if (method !== "GET") this.clearCache();
     const headers = {"X-Academy-Features":"choice-forms-v1"};
     if (this.token) headers.Authorization = `Bearer ${this.token}`;
     if (this.mode === "local")
@@ -192,6 +201,7 @@ export class AcademyBridge {
     if (options.body !== undefined)
       headers["Content-Type"] = "application/json";
     if (options.key) headers["Idempotency-Key"] = options.key;
+    if (cached?.etag) headers["If-None-Match"] = cached.etag;
     let response;
     try {
       response = await this.fetcher(this.origin + path, {
@@ -208,9 +218,13 @@ export class AcademyBridge {
       );
     }
     if(identity!==this.origin+"|"+this.token){const error=new Error("The session changed. Sign in again.");error.status=401;throw error;}
+    if (response.status === 304 && cached) {
+      return structuredClone(cached.data);
+    }
     if (response.status === 401) {
       this.token = "";
       this.account = null;
+      this.clearCache();
     }
     if (!response.ok) {
       let error = {};
@@ -226,12 +240,23 @@ export class AcademyBridge {
     const bytes=await responseBytes(response,binary?50*1024*1024:2*1024*1024);
     if(identity!==this.origin+"|"+this.token){const error=new Error("The session changed. Sign in again.");error.status=401;throw error;}
     if(binary){const digest=response.headers.get("X-Content-SHA256");if(path.endsWith("/content")&&(!digest||createHash("sha256").update(bytes).digest("hex")!==digest||bytes.subarray(0,5).toString()!=="%PDF-"||!bytes.subarray(-1024).includes(Buffer.from("%%EOF"))))throw new Error("Material integrity check failed.");return bytes;}
-    return JSON.parse(bytes.toString("utf8"));
+    const parsed = JSON.parse(bytes.toString("utf8"));
+    const etag = isConditionalGet ? response.headers?.get?.("ETag") : null;
+    if (etag) {
+      if (this.getCache.size >= 64) {
+        const oldest = this.getCache.keys().next().value;
+        this.getCache.delete(oldest);
+      }
+      this.getCache.set(cacheKey, { etag, data: parsed });
+      return structuredClone(parsed);
+    }
+    return parsed;
   }
   async login({ mode = "local", origin, username, password }) {
     if (!["local", "organization"].includes(mode))
       throw new Error("Choose a workspace.");
     if (this.token) await this.logout();
+    this.clearCache();
     this.mode = mode;
     this.origin = mode === "local" ? this.local.origin : validateOrigin(origin);
     let email = String(username || "").trim();
@@ -252,6 +277,7 @@ export class AcademyBridge {
       } catch { /* Best-effort session cleanup for rejected role. */ }
       this.token = "";
       this.account = null;
+      this.clearCache();
       const err = new Error("Aeronautical Course Library desktop is for administrators and instructors only.");
       err.status = 403;
       throw err;
@@ -312,6 +338,7 @@ export class AcademyBridge {
     if (["/v1/auth/password","/v1/auth/logout-all"].includes(path)) {
       this.token = "";
       this.account = null;
+      this.clearCache();
     }
     if (Array.isArray(result.items))
       result.items = result.items.map((item) => ({ ...item, material: materialPresentation(item) }));
@@ -319,11 +346,20 @@ export class AcademyBridge {
   }
   // Sync — No local-demo uploads; all shared edits/results already save through the API.
   async sync() {
-    const me=await this.request('/v1/me');
-    if(me.capabilities?.sync!=='refresh-v1')throw new Error('Update the Academy backend to enable sync.');
-    const receipt=await this.request('/v1/sync');
-    this.account=receipt.account;
-    return {...receipt,mode:this.mode,capabilities:me.capabilities};
+    if (this.syncInFlight) return this.syncInFlight;
+    const run = (async () => {
+      const me = await this.request('/v1/me');
+      if (me.capabilities?.sync !== 'refresh-v1') throw new Error('Update the Academy backend to enable sync.');
+      const receipt = await this.request('/v1/sync');
+      this.account = receipt.account;
+      return { ...receipt, mode: this.mode, capabilities: me.capabilities };
+    })();
+    this.syncInFlight = run;
+    try {
+      return await run;
+    } finally {
+      if (this.syncInFlight === run) this.syncInFlight = null;
+    }
   }
   async readMaterial(id, revision) {
     if(!/^[a-f0-9-]{36}$/.test(id))throw new Error('Choose a material.');
@@ -339,6 +375,7 @@ export class AcademyBridge {
       throw new Error('Choose a complete PDF up to 50 MiB.');
     const {item}=await this.request(`/v1/items/${id}`);
     if(item.material_mode!=='file'||item.edit_version!==version)throw new Error('Material changed. Sync before uploading.');
+    this.clearCache();
     const identity=this.origin+'|'+this.token;
     const response=await this.fetcher(this.origin+`/v1/items/${id}/file`,{
       method:'POST',redirect:'error',signal:AbortSignal.timeout(150000),body:bytes,
@@ -347,7 +384,7 @@ export class AcademyBridge {
     if(identity!==this.origin+'|'+this.token)throw new Error('The session changed during upload.');
     let result = {};
     try { result = JSON.parse((await responseBytes(response, 65536)).toString("utf8")); } catch { /* Non-JSON gateway error. */ }
-    if(!response.ok){const error=new Error(result.error||`Upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
+    if(!response.ok){const error=new Error(result.error||`Upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;this.clearCache();}throw error;}
     return result;
   }
   async uploadImage(subjectId, bytes) {
@@ -364,7 +401,7 @@ export class AcademyBridge {
     if(identity!==this.origin+'|'+this.token){const error=new Error('The session changed. Sign in again.');error.status=401;throw error;}
     let result = {};
     try { result = JSON.parse((await responseBytes(response, 65536)).toString("utf8")); } catch { /* Non-JSON gateway error. */ }
-    if(!response.ok){const error=new Error(result.error||`Image upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;}throw error;}
+    if(!response.ok){const error=new Error(result.error||`Image upload failed (${response.status}).`);error.status=response.status;if(response.status===401){this.token='';this.account=null;this.clearCache();}throw error;}
     return {...result,dataUrl:`data:${mime};base64,${bytes.toString('base64')}`};
   }
   async readImage({ itemId, subjectId, imageId }) {
@@ -384,7 +421,7 @@ export class AcademyBridge {
     }
     if(identity!==this.origin+'|'+this.token){const error=new Error('The session changed. Sign in again.');error.status=401;throw error;}
     if(!response.ok){
-      if(response.status===401){this.token='';this.account=null;}
+      if(response.status===401){this.token='';this.account=null;this.clearCache();}
       const error=new Error('Image unavailable.');error.status=response.status;throw error;
     }
     const bytes=await responseBytes(response,MAX_IMAGE_BYTES);
@@ -407,6 +444,7 @@ export class AcademyBridge {
     } finally {
       this.token = "";
       this.account = null;
+      this.clearCache();
     }
     return { signed_out: true };
   }

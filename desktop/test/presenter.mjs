@@ -25,7 +25,8 @@ try {
   const idle = () => page.waitForFunction(() => !document.body.classList.contains('working'));
   const loginDemo = async (role) => {
     await page.waitForSelector('#signin[open]');
-    await page.locator(`[data-demo="${role}"]`).click();
+    await page.locator('#login-form [name=username]').fill(role);
+    await page.locator('#login-form [name=password]').fill(role);
     await page.locator('#login-form button[type=submit]').click();
     await page.waitForSelector('#app:not([hidden]) .center');
     await idle();
@@ -43,13 +44,27 @@ try {
   const dlg = page.locator('#presenter-dialog[open]');
   await dlg.waitFor();
 
-  // Verify full-viewport dimensions.
+  // Verify full-viewport dimensions & zero header/footer overlap with stage.
   const dims = await page.evaluate(() => {
     const r = document.getElementById('presenter-dialog').getBoundingClientRect();
-    return { w: Math.round(r.width), h: Math.round(r.height), iw: window.innerWidth, ih: window.innerHeight };
+    const hdr = document.querySelector('.presenter-header').getBoundingClientRect();
+    const stage = document.querySelector('.presenter-stage').getBoundingClientRect();
+    const ftr = document.querySelector('.presenter-footer').getBoundingClientRect();
+    return {
+      w: Math.round(r.width),
+      h: Math.round(r.height),
+      iw: window.innerWidth,
+      ih: window.innerHeight,
+      hdrBottom: hdr.bottom,
+      stageTop: stage.top,
+      stageBottom: stage.bottom,
+      ftrTop: ftr.top,
+    };
   });
   assert.equal(dims.w, dims.iw);
   assert.equal(dims.h, dims.ih);
+  assert.ok(dims.hdrBottom <= dims.stageTop + 1);
+  assert.ok(dims.stageBottom <= dims.ftrTop + 1);
 
   // Verify Question 1 displays letter options ONLY (no radio/checkbox inputs, no answer key).
   assert.match(await dlg.locator('.presenter-status').textContent(), /^Question 1 of \d+$/);
@@ -61,6 +76,64 @@ try {
   assert.equal(letters[1], 'B');
   assert.equal(await dlg.locator('[data-presenter="prev"]').isDisabled(), true);
   if (shotsDir) await page.screenshot({ path: join(shotsDir, '07-presenter-slide.png') });
+
+  // 1b. Exercise Slide Presenter tools: Zoom In / Out / Reset, Laser, Pen (draw + color + Undo + Clear), Eraser.
+  assert.equal(await dlg.locator('[data-presenter="zoom-reset"]').textContent(), '100%');
+  await dlg.locator('[data-presenter="zoom-in"]').click();
+  assert.equal(await dlg.locator('[data-presenter="zoom-reset"]').textContent(), '115%');
+  assert.equal(await dlg.locator('.presenter-slide-frame').getAttribute('data-zoom'), '115');
+  await page.keyboard.press('+');
+  assert.equal(await dlg.locator('[data-presenter="zoom-reset"]').textContent(), '130%');
+  await dlg.locator('[data-presenter="zoom-out"]').click();
+  assert.equal(await dlg.locator('[data-presenter="zoom-reset"]').textContent(), '115%');
+  await dlg.locator('[data-presenter="zoom-reset"]').click();
+  assert.equal(await dlg.locator('[data-presenter="zoom-reset"]').textContent(), '100%');
+
+  // Laser mode activates overlay canvas without leaving permanent ink.
+  await dlg.locator('[data-presenter-tool="laser"]').click();
+  assert.equal(await dlg.locator('.presenter-slide-frame').getAttribute('data-tool'), 'laser');
+  const frameBox = await dlg.locator('.presenter-slide-frame').boundingBox();
+  assert.ok(frameBox && frameBox.width > 200 && frameBox.height > 200);
+  await page.mouse.move(frameBox.x + frameBox.width * 0.3, frameBox.y + frameBox.height * 0.3);
+  await page.mouse.move(frameBox.x + frameBox.width * 0.5, frameBox.y + frameBox.height * 0.4);
+  assert.equal(await dlg.locator('[data-presenter="clear-ink"]').isDisabled(), true);
+
+  // Pen mode draws ink strokes onto .presenter-ink-canvas and enables Undo/Clear.
+  await dlg.locator('[data-presenter-tool="pen"]').click();
+  assert.equal(await dlg.locator('.presenter-colors').isVisible(), true);
+  await dlg.locator('[data-presenter-color="blue"]').click();
+  const hasInkPixels = () => page.evaluate(() => {
+    const c = document.querySelector('.presenter-ink-canvas');
+    const data = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) return true;
+    return false;
+  });
+  assert.equal(await hasInkPixels(), false);
+  await page.mouse.move(frameBox.x + frameBox.width * 0.2, frameBox.y + frameBox.height * 0.35);
+  await page.mouse.down();
+  await page.mouse.move(frameBox.x + frameBox.width * 0.6, frameBox.y + frameBox.height * 0.35, { steps: 6 });
+  await page.mouse.up();
+  assert.equal(await hasInkPixels(), true);
+  assert.equal(await dlg.locator('[data-presenter="clear-ink"]').isDisabled(), false);
+  assert.equal(await dlg.locator('[data-presenter="undo-ink"]').isDisabled(), false);
+  await dlg.locator('[data-presenter="zoom-in"]').click();
+  if (shotsDir) await page.screenshot({ path: join(shotsDir, '07b-presenter-pen-zoom.png') });
+  await dlg.locator('[data-presenter="zoom-reset"]').click();
+
+  // Eraser removes drawn stroke on drag across the stroke path.
+  const boxAfterReset = await dlg.locator('.presenter-slide-frame').boundingBox();
+  await dlg.locator('[data-presenter-tool="eraser"]').click();
+  await page.mouse.move(boxAfterReset.x + boxAfterReset.width * 0.4, boxAfterReset.y + boxAfterReset.height * 0.35);
+  await page.mouse.down();
+  await page.mouse.move(boxAfterReset.x + boxAfterReset.width * 0.45, boxAfterReset.y + boxAfterReset.height * 0.35, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await hasInkPixels(), false);
+  // Undo restores erased stroke, Clear removes it again, then return to Pointer.
+  await dlg.locator('[data-presenter="undo-ink"]').click();
+  assert.equal(await hasInkPixels(), true);
+  await dlg.locator('[data-presenter="clear-ink"]').click();
+  assert.equal(await hasInkPixels(), false);
+  await dlg.locator('[data-presenter-tool="cursor"]').click();
 
   // Navigate forward with Next arrow and back with Previous arrow, plus PageDown / PageUp keyboard shortcuts.
   await dlg.locator('[data-presenter="next"]').click();

@@ -34,7 +34,8 @@ try {
   page.on("pageerror", (error) => errors.push(error.message));
 
   const login = async (role) => {
-    await page.locator(`[data-demo="${role}"]`).click();
+    await page.locator("#login-form [name=username]").fill(role);
+    await page.locator("#login-form [name=password]").fill(role);
     await page.locator("#login-form button[type=submit]").click();
     await page.waitForSelector("#app:not([hidden]) .center");
     await page.waitForFunction(() => !document.body.classList.contains("working"));

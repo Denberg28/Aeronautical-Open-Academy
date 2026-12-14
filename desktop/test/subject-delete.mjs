@@ -11,7 +11,7 @@ try{
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  const wait=()=>page.waitForFunction(()=>!state.busy);
  const action=async(name)=>{await page.locator(`[data-action="${name}"]`).first().click();await wait();};
- const login=async(role)=>{await page.locator(`[data-demo="${role}"]`).click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await wait();};
+ const login=async(role)=>{await page.locator('#login-form [name=username]').fill(role);await page.locator('#login-form [name=password]').fill(role);await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await wait();};
  await login('instructor');
  const initial=await page.evaluate(()=>state.active.id);
  const id=await page.evaluate(async()=>{
@@ -47,7 +47,7 @@ try{
  await app.close();app=null;await launch();page.on('pageerror',error=>errors.push(error.message));await login('instructor');
  assert.equal(await page.evaluate(()=>state.subjects.length),1);
  assert.equal(await page.evaluate(()=>state.active.id),fresh);
- await action('logout');assert.equal(await page.locator('[data-demo=student]').count(),0);
+ await action('logout');assert.equal(await page.locator('[data-demo]').count(),0);
  assert.deepEqual(errors,[]);
  console.log('PASS: subject deletion confirmation/cancel; failure retains draft; successful removal updates navigation; final-subject empty state/new creation; restart persistence; student role absent.');
 }finally{

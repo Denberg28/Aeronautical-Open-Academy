@@ -12,7 +12,7 @@ try{
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1480,960));
  const idle=()=>page.waitForFunction(()=>!document.body.classList.contains('working'));
  const action=async(name,extra='')=>{await page.locator(`[data-action="${name}"]${extra}`).first().click();await idle();};
- const login=async role=>{await page.locator(`[data-demo="${role}"]`).click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .subject-hero');await idle();};
+ const login=async role=>{await page.locator('#login-form [name=username]').fill(role);await page.locator('#login-form [name=password]').fill(role);await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .subject-hero');await idle();};
  const request=async path=>{const response=await page.evaluate(path=>window.academy.request(path),path);assert.equal(response.ok,true,response.error);return response.value;};
  await page.locator('#toggle-password').click();assert.equal(await page.locator('#login-form [name=password]').getAttribute('type'),'text');
  await login('instructor');assert.match(await page.locator('.subject-hero h1').textContent(),/AE 101/);

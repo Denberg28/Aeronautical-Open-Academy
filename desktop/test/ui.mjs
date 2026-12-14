@@ -46,7 +46,8 @@ try {
   };
   const login = async (role) => {
     console.log("Login:", role);
-    await page.locator(`[data-demo="${role}"]`).click();
+    await page.locator("#login-form [name=username]").fill(role);
+    await page.locator("#login-form [name=password]").fill(role);
     await page.locator("#login-form button[type=submit]").click();
     await page.waitForSelector("#app:not([hidden]) .center");
     await page.waitForFunction(
@@ -64,7 +65,7 @@ try {
       () => !document.body.classList.contains("working"),
     );
   };
-  assert.equal(await page.locator('[data-demo="student"]').count(), 0);
+  assert.equal(await page.locator("[data-demo]").count(), 0);
   await login("instructor");
   assert.ok((await page.locator('.sidebar-foot').textContent()).includes(version));
   assert.equal(

@@ -8,7 +8,7 @@ try{
  app=await _electron.launch({args:[resolve(import.meta.dirname,'..'),'--no-sandbox','--disable-gpu',...(process.platform==='linux'&&!process.env.DISPLAY?['--ozone-platform=headless']:[])],env:{...process.env,ACADEMY_TEST_DATA:directory},timeout:30000});
  const page=await app.firstWindow();page.setDefaultTimeout(20000);
  const idle=()=>page.waitForFunction(()=>!document.body.classList.contains('working'));
- const login=async role=>{await page.locator(`[data-demo="${role}"]`).click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .subject-hero');await idle();};
+ const login=async role=>{await page.locator('#login-form [name=username]').fill(role);await page.locator('#login-form [name=password]').fill(role);await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) .subject-hero');await idle();};
  const request=async(path,options)=>{const response=await page.evaluate(({path,options})=>window.academy.request(path,options),{path,options});assert.equal(response.ok,true,response.error);return response.value;};
  await login('instructor');const sid=(await request('/v1/subjects')).subjects[0].id,course=await request(`/v1/subjects/${sid}`);
  const entries=[course.items.find(i=>i.kind==='material'),course.items.find(i=>i.kind==='quiz'),course.items.find(i=>i.kind==='activity'&&i.assessment_type!=='examination'),course.items.find(i=>i.assessment_type==='examination')];

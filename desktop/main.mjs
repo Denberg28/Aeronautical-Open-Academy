@@ -300,6 +300,13 @@ async function boot() {
       });
       register("academy:link", (data) => bridge.openLink(data));
       register("academy:inspect-link", (url) => bridge.inspectLink(url));
+      register("academy:set-fullscreen", (enabled) => {
+        if (!window || window.isDestroyed()) return { fullscreen: false };
+        if (typeof enabled === "boolean" && window.isFullScreen() !== enabled) {
+          window.setFullScreen(enabled);
+        }
+        return { fullscreen: window.isFullScreen() };
+      });
       await window.loadURL("academy://app/");
       if (smoke) {
         const result = await window.webContents.executeJavaScript(

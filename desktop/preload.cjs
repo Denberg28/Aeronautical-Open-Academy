@@ -22,5 +22,6 @@ contextBridge.exposeInMainWorld(
     previewImport: () => call("academy:preview-import"),
     commitImport: (importId) => call("academy:commit-import", importId),
     cancelImport: (importId) => call("academy:cancel-import", importId),
+    setFullscreen: (enabled) => call("academy:set-fullscreen", enabled),
   }),
 );

@@ -231,3 +231,105 @@ test('admin password update supports both direct password update (require_change
     await f.close();
   }
 });
+
+test('password policy accepts minimum 5 characters and rejects 4-character passwords', async () => {
+  const f = await fixture();
+  try {
+    // 4 chars rejected on account creation.
+    const tooShort = await f.call('/v1/admin/accounts', {
+      method: 'POST',
+      token: f.admin,
+      body: { name: 'Short User', email: 'short5@example.test', role: 'instructor', password: '1234' },
+    });
+    assert.equal(tooShort.status, 400);
+
+    // 5 chars accepted on account creation, self password change, and admin update.
+    const okCreate = await f.call('/v1/admin/accounts', {
+      method: 'POST',
+      token: f.admin,
+      body: { name: 'Five Char', email: 'five5@example.test', role: 'instructor', password: 'abc12' },
+    });
+    assert.equal(okCreate.status, 201);
+    const t0 = await f.login('five5@example.test', 'abc12');
+
+    const shortChange = await f.call('/v1/auth/password', {
+      method: 'POST',
+      token: t0,
+      body: { current_password: 'abc12', new_password: 'xy12' },
+    });
+    assert.equal(shortChange.status, 400);
+
+    const okChange = await f.call('/v1/auth/password', {
+      method: 'POST',
+      token: t0,
+      body: { current_password: 'abc12', new_password: 'xyz89' },
+    });
+    assert.equal(okChange.status, 200);
+    const t1 = await f.login('five5@example.test', 'xyz89');
+    assert.equal((await f.call('/v1/me', { token: t1 })).status, 200);
+
+    const okAdminReset = await f.call(`/v1/admin/accounts/${okCreate.body.account.id}/password`, {
+      method: 'POST',
+      token: f.admin,
+      body: { password: 'jet99', require_change: false },
+    });
+    assert.equal(okAdminReset.status, 200);
+    const t2 = await f.login('five5@example.test', 'jet99');
+    assert.equal((await f.call('/v1/subjects', { token: t2 })).status, 200);
+  } finally {
+    await f.close();
+  }
+});
+
+test('ETag/304 conditional sync, write invalidation, and gzip compression on large JSON responses', async () => {
+  const f = await fixture();
+  try {
+    const sub = await f.call('/v1/subjects', {
+      method: 'POST',
+      token: f.admin,
+      body: { title: 'Sync Opt Subject', description: 'Testing ETag and gzip' },
+    });
+    assert.equal(sub.status, 201);
+    const subjectId = sub.body.id;
+
+    // Seed enough content to exceed 4 KiB compression threshold.
+    const bigBody = 'Aerodynamics lecture note. '.repeat(200);
+    await f.call(`/v1/subjects/${subjectId}/items`, {
+      method: 'POST',
+      token: f.admin,
+      body: { kind: 'material', title: 'Large Lesson', body: bigBody, published: true, material_mode: 'text' },
+    });
+
+    const first = await fetch(f.base + `/v1/subjects/${subjectId}`, {
+      headers: { Authorization: `Bearer ${f.admin}`, 'Accept-Encoding': 'gzip', 'X-Academy-Features': 'choice-forms-v1' },
+    });
+    assert.equal(first.status, 200);
+    const etag = first.headers.get('etag');
+    assert.ok(etag && etag.startsWith('"'));
+    assert.equal(first.headers.get('content-encoding'), 'gzip');
+    const firstJson = await first.json();
+    assert.equal(firstJson.items.length, 1);
+
+    // Repeating GET with If-None-Match returns 304 Not Modified with empty body.
+    const notMod = await fetch(f.base + `/v1/subjects/${subjectId}`, {
+      headers: { Authorization: `Bearer ${f.admin}`, 'If-None-Match': etag, 'X-Academy-Features': 'choice-forms-v1' },
+    });
+    assert.equal(notMod.status, 304);
+    assert.equal((await notMod.text()).length, 0);
+
+    // Adding another item changes ETag and returns 200.
+    await f.call(`/v1/subjects/${subjectId}/items`, {
+      method: 'POST',
+      token: f.admin,
+      body: { kind: 'material', title: 'Second Lesson', body: 'Notes', published: true, material_mode: 'text' },
+    });
+    const updated = await fetch(f.base + `/v1/subjects/${subjectId}`, {
+      headers: { Authorization: `Bearer ${f.admin}`, 'If-None-Match': etag, 'X-Academy-Features': 'choice-forms-v1' },
+    });
+    assert.equal(updated.status, 200);
+    assert.notEqual(updated.headers.get('etag'), etag);
+    assert.equal((await updated.json()).items.length, 2);
+  } finally {
+    await f.close();
+  }
+});
