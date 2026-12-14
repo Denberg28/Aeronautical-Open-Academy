@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import { Transform } from 'node:stream';
+import { gzipSync } from 'node:zlib';
 import { linkFromText } from './links.mjs';
 import { workbook } from './xlsx.mjs';
 import { validateQuestions,quizQuestions,publicQuestions,gradeAnswers,MAX_QUIZ_QUESTIONS } from './quizzes.mjs';
@@ -58,8 +59,10 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
  function authenticate(req){
   const raw=String(req.headers.authorization||'');requireThat(/^Bearer [A-Za-z0-9_-]{43}$/.test(raw),401,'Sign in to continue.');
   const hash=digest(raw.slice(7));const session=get('SELECT s.*,a.status,a.role,a.email,a.name,a.must_change_password,a.student_number,a.id FROM sessions s JOIN accounts a ON a.id=s.account_id WHERE s.token_hash=?',hash);
-  requireThat(session&&session.status==='active'&&session.expires_at>now()&&session.last_seen>now()-30*60*1000,401,'Your session has ended. Sign in again.');
-  run('UPDATE sessions SET last_seen=? WHERE token_hash=?',now(),hash);return session;
+  const ts=now();
+  requireThat(session&&session.status==='active'&&session.expires_at>ts&&session.last_seen>ts-30*60*1000,401,'Your session has ended. Sign in again.');
+  if(ts-session.last_seen>=5000){run('UPDATE sessions SET last_seen=? WHERE token_hash=?',ts,hash);session.last_seen=ts;}
+  return session;
  }
  const admin=a=>requireThat(a.role==='admin',403,'Administrator access required.');
  const recent=a=>requireThat(a.created_at>now()-15*60*1000,401,'Sign in again before changing accounts.');
@@ -74,11 +77,16 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
   }
   return {canRead:false,canEdit:false,accessLevel:'reader',status:'active'};
  }
- function annotateSubject(a,subject){
+ function instructorGrantMap(a){
+  if(a.role!=='instructor')return null;
+  const rows=all("SELECT subject_id,access_level,status FROM subject_instructors WHERE instructor_id=? AND status='active'",a.id);
+  return new Map(rows.map(r=>[r.subject_id,{canRead:true,canEdit:r.access_level==='editor',accessLevel:r.access_level,status:'active'}]));
+ }
+ function annotateSubject(a,subject,grants=null){
   const folder_id=subject.folder_id??null;
   if(a.role==='admin')return {...subject,folder_id,access_level:'admin',can_edit:true,can_delete:true};
   if(a.role==='instructor'){
-   const access=instructorAccess(a,subject.id);
+   const access=grants?(grants.get(subject.id)||{canRead:false,canEdit:false,accessLevel:null,status:null}):instructorAccess(a,subject.id);
    return {...subject,folder_id,access_level:access.accessLevel||'read_only',can_edit:access.canEdit,can_delete:access.canEdit&&subject.owner_id===a.id};
   }
   return {...subject,folder_id,access_level:'reader',can_edit:false,can_delete:false};
@@ -237,8 +245,15 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
   }
   else if(a.role==='student')requireThat(visibleToStudent(item),404,'Material or activity unavailable.');return item;
  }
- function presentItem(a,item,features=""){
-  const editor=a.role==='admin'||(a.role==='instructor'&&instructorAccess(a,item.subject_id).canEdit);
+ function subjectItemContext(a,subjectId){
+  const editor=a.role==='admin'||(a.role==='instructor'&&instructorAccess(a,subjectId).canEdit);
+  const progressMap=new Map(all('SELECT p.item_id,p.completed,p.revision,p.updated_at FROM progress p JOIN items i ON i.id=p.item_id WHERE i.subject_id=? AND p.student_id=?',subjectId,a.id).map(r=>[r.item_id,r]));
+  const attemptMap=new Map(all('SELECT t.id,t.item_id,t.revision,t.choice,t.score,t.max_score,t.answers_json,t.created_at FROM attempts t JOIN items i ON i.id=t.item_id WHERE i.subject_id=? AND t.student_id=? AND t.revision=i.revision',subjectId,a.id).map(r=>[r.item_id,r]));
+  const submissionMap=new Map(all('SELECT s.id,s.item_id,s.revision,s.output,s.score,s.feedback,s.submitted_at,s.graded_at FROM submissions s JOIN items i ON i.id=s.item_id WHERE i.subject_id=? AND s.student_id=? AND s.revision=i.revision',subjectId,a.id).map(r=>[r.item_id,r]));
+  return {editor,progressMap,attemptMap,submissionMap};
+ }
+ function presentItem(a,item,features="",ctx=null){
+  const editor=ctx?ctx.editor:(a.role==='admin'||(a.role==='instructor'&&instructorAccess(a,item.subject_id).canEdit));
   const manager=editor&&canManage(a,item.owner_id);
   const copy={parent_id:item.parent_id,id:item.id,subject_id:item.subject_id,owner_id:item.owner_id,kind:item.kind,title:item.title,body:item.body,body_html:item.body_html??null,paragraph_spacing:item.paragraph_spacing||'normal',published:!!item.published,offline_allowed:false,can_edit:manager,revision:item.revision,edit_version:item.edit_version,material_mode:item.material_mode,has_file:!!item.file_ref};
   if(item.kind==='quiz'){
@@ -246,18 +261,18 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
    copy.question_count=copy.questions.length;
    copy.options=copy.questions.length===1?copy.questions[0].options:[];
    if(manager)copy.correct_index=item.correct_index;
-   const attempt=get('SELECT id,revision,choice,score,max_score,answers_json,created_at FROM attempts WHERE student_id=? AND item_id=? AND revision=?',a.id,item.id,item.revision);
-   if(attempt){copy.attempt=attempt;copy.form_result={answers:attempt.answers_json?JSON.parse(attempt.answers_json):[attempt.choice],correct:attempt.score,total:attempt.max_score,score:Math.round(attempt.score*10000/attempt.max_score)/100};}
+   const attempt=ctx?(ctx.attemptMap.get(item.id)||null):get('SELECT id,revision,choice,score,max_score,answers_json,created_at FROM attempts WHERE student_id=? AND item_id=? AND revision=?',a.id,item.id,item.revision);
+   if(attempt){copy.attempt={id:attempt.id,revision:attempt.revision,choice:attempt.choice,score:attempt.score,max_score:attempt.max_score,answers_json:attempt.answers_json,created_at:attempt.created_at};copy.form_result={answers:attempt.answers_json?JSON.parse(attempt.answers_json):[attempt.choice],correct:attempt.score,total:attempt.max_score,score:Math.round(attempt.score*10000/attempt.max_score)/100};}
   }
+  const submission=item.kind==='activity'?(ctx?(ctx.submissionMap.get(item.id)||null):get('SELECT id,revision,output,score,feedback,submitted_at,graded_at FROM submissions WHERE student_id=? AND item_id=? AND revision=?',a.id,item.id,item.revision)):null;
   if(item.kind==='activity'&&item.questions_json){
    requireThat(features.includes('choice-forms-v1'),409,'Update Aeronautical Academy Repository to open selection activities and examinations.');
    copy.response_mode='choice';copy.questions=publicQuestions(item,manager);copy.question_count=copy.questions.length;
-   const submission=get('SELECT output,score FROM submissions WHERE student_id=? AND item_id=? AND revision=?',a.id,item.id,item.revision);
    if(submission)copy.form_result=JSON.parse(submission.output);
   }
-  const progress=get('SELECT completed,revision,updated_at FROM progress WHERE student_id=? AND item_id=?',a.id,item.id);
+  const progress=ctx?(ctx.progressMap.get(item.id)||null):get('SELECT completed,revision,updated_at FROM progress WHERE student_id=? AND item_id=?',a.id,item.id);
   copy.assessment_type=item.assessment_type;
-  if(item.kind==='activity')copy.submission=get('SELECT id,revision,output,score,feedback,submitted_at,graded_at FROM submissions WHERE student_id=? AND item_id=? AND revision=?',a.id,item.id,item.revision)||null;
+  if(item.kind==='activity')copy.submission=submission?{id:submission.id,revision:submission.revision,output:submission.output,score:submission.score,feedback:submission.feedback,submitted_at:submission.submitted_at,graded_at:submission.graded_at}:null;
   copy.completed=item.kind==='quiz'?!!copy.attempt:item.kind==='activity'?!!copy.submission:!!(progress?.completed&&progress.revision===item.revision);
   const completedAt=copy.completed?(item.kind==='material'?progress.updated_at:copy.attempt?.created_at??copy.submission?.submitted_at??copy.form_result?.submitted_at??null):null;
   Object.assign(copy,timing(item,now(),completedAt));
@@ -291,11 +306,27 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
  }
  const server=createServer(async(req,res)=>{
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Content-Security-Policy',"default-src 'none'; frame-ancestors 'none'");
-  function send(code,value){res.writeHead(code,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(value));}
+  function send(code,value,{etag=false}={}){
+   const body=Buffer.from(JSON.stringify(value),'utf8');
+   const headers={'Content-Type':'application/json; charset=utf-8','Vary':'Authorization, Accept-Encoding, X-Academy-Features'};
+   if(etag&&code===200&&req.method==='GET'){
+    const tag=`"${digest(body).slice(0,32)}"`;
+    headers.ETag=tag;
+    if(String(req.headers['if-none-match']||'').trim()===tag){res.writeHead(304,headers);res.end();return;}
+   }
+   if(body.length>=4096&&/\bgzip\b/i.test(String(req.headers['accept-encoding']||''))){
+    const gz=gzipSync(body,{level:6});
+    headers['Content-Encoding']='gzip';
+    headers['Content-Length']=String(gz.length);
+    res.writeHead(code,headers);res.end(gz);return;
+   }
+   headers['Content-Length']=String(body.length);
+   res.writeHead(code,headers);res.end(body);
+  }
   try{
    const url=new URL(req.url,'http://localhost'),path=url.pathname,method=req.method;
    requireThat(req.url.length<2048,414,'Request URL is too long.');
-   if(path==='/health'&&method==='GET')return send(200,{status:'ok',version:'0.14.0-rc.3'});
+   if(path==='/health'&&method==='GET')return send(200,{status:'ok',version:'0.14.0-rc.4'});
    if(['POST','PATCH'].includes(method)&&path!=='/v1/auth/logout'&&!/^\/v1\/items\/[a-f0-9-]{36}\/file$/.test(path)&&!/^\/v1\/subjects\/[a-f0-9-]{36}\/images$/.test(path))requireThat((req.headers['content-type']||'').startsWith('application/json'),415,'Send application/json.');
    const payload=(['POST','PATCH'].includes(method)&&(req.headers['content-type']||'').startsWith('application/json'))?await json(req):null;
    if(path==='/v1/auth/login'&&method==='POST'){
@@ -305,13 +336,13 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
     requireThat(a&&valid&&a.status==='active',401,'Email or password is incorrect, or this account is unavailable.');
     // Re-read after async hashing: suspension/deletion while hashing must win.
     const fresh=get('SELECT * FROM accounts WHERE id=?',a.id);requireThat(fresh.status==='active'&&fresh.password_hash===a.password_hash,401,'Account unavailable.');
-    const raw=token();run('DELETE FROM sessions WHERE expires_at<=?',now());
+    const raw=token(),ts=now();run('DELETE FROM sessions WHERE expires_at<=?',ts);run('DELETE FROM security_limits WHERE expires_at<=?',ts);
     const old=all('SELECT token_hash FROM sessions WHERE account_id=? ORDER BY created_at DESC',a.id);for(const s of old.slice(4))run('DELETE FROM sessions WHERE token_hash=?',s.token_hash);
-    transaction(()=>{run('INSERT INTO sessions VALUES(?,?,?,?,?)',digest(raw),a.id,now(),now(),now()+sessionMs);audit(a.id,'sign-in',a.id);});
+    transaction(()=>{run('INSERT INTO sessions VALUES(?,?,?,?,?)',digest(raw),a.id,ts,ts,ts+sessionMs);audit(a.id,'sign-in',a.id);});
     return send(200,{token:raw,account:publicAccount(fresh)});
    }
    const a=authenticate(req);
-   if(path==='/v1/me'&&method==='GET')return send(200,{account:publicAccount(a),capabilities:{sync:"refresh-v1",student_download:false,student_role_default:"reader",instructor_subject_access:"v1",subject_folders:"v1",rich_content:"v1",entry_images:"v1",multi_level_entries:"v1",global_sign_out:true,scheduling:"dates-v1",choice_forms:true,subject_tree:1,multi_question_quiz:1,max_quiz_questions:MAX_QUIZ_QUESTIONS,external_links:true,material_upload:!!materials}});
+   if(path==='/v1/me'&&method==='GET')return send(200,{account:publicAccount(a),capabilities:{sync:"refresh-v1",student_download:false,student_role_default:"reader",instructor_subject_access:"v1",subject_folders:"v1",rich_content:"v1",entry_images:"v1",multi_level_entries:"v1",global_sign_out:true,scheduling:"dates-v1",choice_forms:true,subject_tree:1,multi_question_quiz:1,max_quiz_questions:MAX_QUIZ_QUESTIONS,external_links:true,material_upload:!!materials}},{etag:true});
    if(path==='/v1/auth/logout'&&method==='POST'){run('DELETE FROM sessions WHERE token_hash=?',a.token_hash);return send(200,{signed_out:true});}
    if(path==='/v1/auth/logout-all'&&method==='POST'){
     transaction(()=>{run('DELETE FROM sessions WHERE account_id=?',a.id);audit(a.id,'sign-out-all',a.id);});
@@ -384,7 +415,7 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
     return send(200,{saved:true,access:{subject_id:subject.id,instructor_id:instructor.id,access_level:level,status,updated_at:ts}});
    }
    // Admin — Hierarchical subject folders in the left navigation pane.
-   if(path==='/v1/admin/folders'&&method==='GET'){admin(a);return send(200,{folders:allFolders()});}
+   if(path==='/v1/admin/folders'&&method==='GET'){admin(a);return send(200,{folders:allFolders()},{etag:true});}
    if(path==='/v1/admin/folders'&&method==='POST'){
     admin(a);const d=payload;
     const name=text(d.name,'folder name',80);
@@ -479,7 +510,7 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
     else{run('DELETE FROM enrolment_blocks WHERE subject_id=? AND student_id=?',d.subject_id,d.student_id);run("INSERT INTO enrolments(subject_id,student_id,source) VALUES(?,?,'admin') ON CONFLICT(subject_id,student_id) DO UPDATE SET source='admin'",d.subject_id,d.student_id);}
     audit(a.id,d.enrolled===false?'unenrol':'enrol',d.student_id);});return send(200,{saved:true});
    }
-   if(path==='/v1/announcements'&&method==='GET')return send(200,{announcements:all('SELECT id,title,body,created_at FROM announcements WHERE archived=0 ORDER BY created_at DESC LIMIT 30')});
+   if(path==='/v1/announcements'&&method==='GET')return send(200,{announcements:all('SELECT id,title,body,created_at FROM announcements WHERE archived=0 ORDER BY created_at DESC LIMIT 30')},{etag:true});
    if(path==='/v1/announcements'&&method==='POST'){admin(a);const d=payload,id=randomUUID();run('INSERT INTO announcements(id,title,body,author_id,created_at) VALUES(?,?,?,?,?)',id,text(d.title,'title',160),text(d.body,'announcement',5000),a.id,now());audit(a.id,'announcement-create',id);return send(201,{id});}
    if((match=path.match(/^\/v1\/announcements\/([a-f0-9-]{36})$/))&&method==='DELETE'){admin(a);run('UPDATE announcements SET archived=1 WHERE id=?',match[1]);audit(a.id,'announcement-archive',match[1]);return send(200,{archived:true});}
    if((match=path.match(/^\/v1\/subjects\/([a-f0-9-]{36})\/eligibility$/))&&['GET','POST'].includes(method)){
@@ -575,7 +606,8 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
    }
    if(path==='/v1/subjects'&&method==='GET'){
     const rows=a.role==='admin'?all('SELECT * FROM subjects WHERE archived=0 ORDER BY title LIMIT 200'):a.role==='instructor'?all("SELECT s.* FROM subjects s JOIN subject_instructors si ON si.subject_id=s.id WHERE s.archived=0 AND si.instructor_id=? AND si.status='active' ORDER BY s.title LIMIT 200",a.id):all('SELECT s.* FROM subjects s JOIN enrolments e ON e.subject_id=s.id WHERE e.student_id=? AND s.archived=0 ORDER BY s.title LIMIT 200',a.id);
-    return send(200,{subjects:rows.map(s=>a.role==='student'?{...annotateSubject(a,s),summary:learnerView(a,s.id,publishedItems(s.id)).summary}:annotateSubject(a,s)),folders:visibleFolders(a,rows)});
+    const grants=instructorGrantMap(a);
+    return send(200,{subjects:rows.map(s=>a.role==='student'?{...annotateSubject(a,s,grants),summary:learnerView(a,s.id,publishedItems(s.id)).summary}:annotateSubject(a,s,grants)),folders:visibleFolders(a,rows)},{etag:true});
    }
    if(path==='/v1/subjects'&&method==='POST'){
     requireThat(a.role==='admin'||a.role==='instructor',403,'Instructor access required.');const d=payload,id=randomUUID();
@@ -588,8 +620,8 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
     });return send(201,{id});
    }
    if((match=path.match(/^\/v1\/subjects\/([a-f0-9-]{36})$/))&&method==='GET'){
-    const subject=subjectFor(a,match[1]);const items=orderedItems(subject.id).slice(0,200).filter(i=>a.role!=='student'||visibleToStudent(i)).map(i=>presentItem(a,i,String(req.headers['x-academy-features']||'')));
-    return send(200,{subject:annotateSubject(a,subject),items,tree_version:1,quiz_version:1,choice_forms:true,...(a.role==='student'?{summary:learnerView(a,subject.id,publishedItems(subject.id)).summary}:{})});
+    const subject=subjectFor(a,match[1]);const ctx=subjectItemContext(a,subject.id);const features=String(req.headers['x-academy-features']||'');const items=orderedItems(subject.id).slice(0,200).filter(i=>a.role!=='student'||visibleToStudent(i)).map(i=>presentItem(a,i,features,ctx));
+    return send(200,{subject:annotateSubject(a,subject),items,tree_version:1,quiz_version:1,choice_forms:true,...(a.role==='student'?{summary:learnerView(a,subject.id,publishedItems(subject.id)).summary}:{})},{etag:true});
    }
    if((match=path.match(/^\/v1\/subjects\/([a-f0-9-]{36})$/))&&['PATCH','POST'].includes(method)){
     const old=subjectFor(a,match[1],true),d=payload;
@@ -752,6 +784,7 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
      if(moving)run('UPDATE items SET sort_order=(SELECT COALESCE(MAX(sort_order),-1)+1 FROM items WHERE subject_id=?) WHERE id=?',item.subject_id,item.id);
      for(const child of children)run('UPDATE items SET archived=1,edit_version=edit_version+1 WHERE id=?',child.id);
      if(d.archived===true||moving)run('UPDATE subjects SET order_revision=order_revision+1 WHERE id=?',item.subject_id);
+     if(d.archived===true)run('DELETE FROM item_images WHERE item_id IS NULL AND created_at<?',now()-24*60*60*1000);
      audit(a.id,'item-edit',item.id);
     });return send(200,{saved:true});
    }
@@ -817,5 +850,9 @@ export async function createAcademy({dbPath=':memory:',materials,bootstrap,clock
   }
  });
  server.requestTimeout=150000;server.headersTimeout=15000;server.keepAliveTimeout=5000;server.maxHeadersCount=50;server.maxConnections=64;
- return {server,db,async close(){await new Promise(resolve=>server.listening?server.close(resolve):resolve());db.close();}};
+ return {server,db,async close(){
+  await new Promise(resolve=>server.listening?server.close(resolve):resolve());
+  try{db.exec('PRAGMA optimize;');if(dbPath!==':memory:')db.exec('PRAGMA wal_checkpoint(TRUNCATE);');}catch{/* Best-effort SQLite maintenance on close. */}
+  db.close();
+ }};
 }

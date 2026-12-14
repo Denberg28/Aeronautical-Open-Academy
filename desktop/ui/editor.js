@@ -20,10 +20,13 @@ window.academyEditor = (() => {
 
   let imageGeneration = 0;
   const imageCache = new Map();
+  const inFlightImages = new Map();
+  const MAX_IMAGE_CACHE = 64;
 
   function clearImageCache() {
     imageGeneration++;
     imageCache.clear();
+    inFlightImages.clear();
   }
 
   function escapeHtml(value) {
@@ -334,16 +337,28 @@ window.academyEditor = (() => {
       if (!UUID_RE.test(imageId || "")) continue;
       const key = `${itemId || subjectId}:${imageId}`;
       if (imageCache.has(key)) {
-        img.src = imageCache.get(key);
+        const hit = imageCache.get(key);
+        imageCache.delete(key);
+        imageCache.set(key, hit);
+        img.src = hit;
         img.dataset.loaded = "1";
         continue;
       }
       img.dataset.loaded = "loading";
-      Promise.resolve(readImageFn({ itemId: itemId || undefined, subjectId: itemId ? undefined : subjectId, imageId }))
+      let pending = inFlightImages.get(key);
+      if (!pending) {
+        pending = Promise.resolve(
+          readImageFn({ itemId: itemId || undefined, subjectId: itemId ? undefined : subjectId, imageId }),
+        ).finally(() => {
+          if (inFlightImages.get(key) === pending) inFlightImages.delete(key);
+        });
+        inFlightImages.set(key, pending);
+      }
+      pending
         .then((res) => {
           if (gen !== imageGeneration || !img.isConnected) return;
           if (res?.dataUrl) {
-            if (imageCache.size > 120) {
+            if (imageCache.size >= MAX_IMAGE_CACHE) {
               const firstKey = imageCache.keys().next().value;
               imageCache.delete(firstKey);
             }

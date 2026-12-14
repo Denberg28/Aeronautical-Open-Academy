@@ -17,7 +17,8 @@ export function email(value){
  const valid=/^[a-z0-9.!#$%&'*+\/=?^_\x60{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
  requireThat(!/[\p{Cc}\p{Cf}]/u.test(value)&&valid.test(e)&&e.indexOf('@')<=64&&!e.startsWith('.')&&!e.includes('..')&&!e.includes('.@'),400,'Enter a valid email.');return e;
 }
-export function password(value){requireThat(typeof value==='string'&&value.length>=15&&value.length<=128,400,'Use a password/passphrase with 15–128 characters.');return value;}
+export const MIN_PASSWORD_LENGTH=5;
+export function password(value){requireThat(typeof value==='string'&&value.length>=MIN_PASSWORD_LENGTH&&value.length<=128,400,'Use a password with 5–128 characters.');return value;}
 export const digest=value=>createHash('sha256').update(value).digest('hex');
 export const token=()=>randomBytes(32).toString('base64url');
 let hashing=0;

@@ -188,3 +188,46 @@ test("organization sign-in never maps demo credentials, rejects student accounts
   ])
     assert.throws(() => validateOrigin(origin));
 });
+
+test("bridge uses ETag/304 conditional sync cache, invalidates on write/logout, and coalesces concurrent sync", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "academy-bridge-sync-opt-"));
+  const local = await startLocal(directory);
+  const statuses = [];
+  const bridge = new AcademyBridge(local, {
+    fetcher: async (url, options) => {
+      const res = await fetch(url, options);
+      statuses.push({ path: new URL(url).pathname, method: options.method || "GET", status: res.status });
+      return res;
+    },
+  });
+  try {
+    await bridge.login({ username: "admin", password: "admin" });
+    const s1 = await bridge.request("/v1/subjects");
+    const s2 = await bridge.request("/v1/subjects");
+    assert.equal(s1.subjects.length, s2.subjects.length);
+    const subjectGets = statuses.filter((e) => e.path === "/v1/subjects" && e.method === "GET");
+    assert.equal(subjectGets[0].status, 200);
+    assert.equal(subjectGets[1].status, 304);
+
+    // Concurrent sync() calls coalesce into a single /v1/sync round trip.
+    statuses.length = 0;
+    const [r1, r2] = await Promise.all([bridge.sync(), bridge.sync()]);
+    assert.equal(r1.protocol, "academy-sync-v1");
+    assert.equal(r2.protocol, "academy-sync-v1");
+    assert.equal(statuses.filter((e) => e.path === "/v1/sync").length, 1);
+
+    // Write clears GET cache so next GET gets fresh 200.
+    await bridge.request("/v1/subjects", {
+      method: "POST",
+      body: { title: "Cache Bust Subject", description: "Fresh" },
+    });
+    assert.equal(bridge.getCache.size, 0);
+    const s3 = await bridge.request("/v1/subjects");
+    assert.equal(s3.subjects.length, s1.subjects.length + 1);
+  } finally {
+    await bridge.logout();
+    assert.equal(bridge.getCache.size, 0);
+    await local.academy.close();
+    await rm(directory, { recursive: true, force: true });
+  }
+});

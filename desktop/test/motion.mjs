@@ -10,7 +10,7 @@ try {
  page=await app.firstWindow();page.setDefaultTimeout(15000);
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  await app.evaluate(({BrowserWindow})=>BrowserWindow.getAllWindows()[0].setContentSize(1480,960));
- await page.locator('[data-demo=instructor]').click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await page.waitForFunction(()=>!state.busy);
+ await page.locator('#login-form [name=username]').fill('instructor');await page.locator('#login-form [name=password]').fill('instructor');await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await page.waitForFunction(()=>!state.busy);
  const ids=await page.evaluate(async()=>{
   const subject=await post('/v1/subjects',{title:'Long subject',description:'Drag stability'});await loadSubject(subject.id);
   const roots=[];for(let n=0;n<24;n++)roots.push((await post(`/v1/subjects/${subject.id}/items`,{kind:'material',title:`Lesson ${n+1}`,body:`Lesson ${n+1}\nDiscussion notes.`,published:true,material_mode:'text'})).id);
