@@ -451,19 +451,20 @@ function shell() {
   const a = state.account;
   const pendingPassword = Boolean(a.must_change_password);
   const roleLabel = a.role === "admin" ? "Administrator" : "Instructor";
+  const showRole = a.name.trim().toLowerCase() !== roleLabel.toLowerCase();
   const subjectCountLabel = `${state.subjects.length} ${state.subjects.length === 1 ? "subject" : "subjects"}`;
   $("#app").innerHTML =
     `<aside class="sidebar" id="sidebar" aria-label="Course library navigation"><div class="sidebar-head"><div class="brand"><img class="brand-crest" src="icon.svg" alt="" /><div class="brand-text"><span class="brand-name">Course Library</span><span class="brand-sub">Aeronautical</span></div></div><div class="sidebar-width-controls" role="group" aria-label="Left column width">${button(icon("arrowLeft"), "sidebar-narrow", 'title="Collapse left column (Alt+[)" aria-label="Collapse left column"', "quiet sidebar-arrow-btn")}${button(icon("arrowRight"), "sidebar-widen", 'title="Expand left column wider (Alt+])" aria-label="Expand left column wider" aria-expanded="false"', "quiet sidebar-arrow-btn")}</div></div><nav class="sidebar-nav" aria-label="Primary navigation">${
       pendingPassword
         ? `<div class="nav-section"><div class="nav-section-label">SECURITY</div>${nav("Settings", "settings", "settings", true)}</div>`
         : `<div class="nav-section"><div class="nav-section-label">LIBRARY</div>${nav("My subjects", "subjects", "book", ["subject", "subjects"].includes(state.view), canManageFolders() ? 'data-folder-drop="root"' : "")}<div id="subject-nav">${renderSubjectNav()}</div>${nav("Drafts", "tasks", "tasks", state.view === "tasks")}${!isAdmin() ? nav("Announcements", "announcements", "bell", state.view === "announcements") : ""}</div>${isAdmin() ? `<div class="nav-section"><div class="nav-section-label">ADMIN</div>${nav("Subject access", "access", "check", state.view === "access")}${nav("Accounts", "accounts", "users", state.view === "accounts")}${nav("Announcements", "announcements", "bell", state.view === "announcements")}</div>` : ""}<div class="nav-section nav-section-system">${nav("Settings", "settings", "settings", state.view === "settings")}${nav("Guide", "help", "help", state.view === "help")}</div>`
-    }</nav><div class="sidebar-foot"><div class="workspace-box"><p class="workspace-label"><span class="dot"></span><span>${state.mode === "local" ? "LOCAL WORKSPACE" : "ORGANIZATION"}</span></p><div class="workspace-meta"><span>${escape(subjectCountLabel)}</span><span>v${escape(state.version)}</span></div><p class="workspace-brand">Aeronautical Course Library</p></div></div></aside><header class="topbar"><div class="breadcrumbs"><strong>${escape(navLabel())}</strong></div><div class="row"><div class="account"><span class="avatar">${escape(
+    }</nav><div class="sidebar-foot"><div class="workspace-box"><div class="workspace-row"><span class="workspace-label"><span class="dot"></span><span>${state.mode === "local" ? "LOCAL" : "ORG"} · v${escape(state.version)}</span></span><span class="workspace-count">${escape(subjectCountLabel)}</span></div><p class="workspace-brand">Aeronautical Course Library</p></div></div></aside><header class="topbar"><div class="breadcrumbs"><strong>${escape(navLabel())}</strong></div><div class="row"><div class="account"><span class="avatar">${escape(
       a.name
         .split(" ")
         .map((s) => s[0])
         .slice(0, 2)
         .join(""),
-    )}</span><div><div class="account-name">${escape(a.name)}</div><div class="account-role">${escape(roleLabel)}</div></div></div>${pendingPassword ? "" : button(icon("sync") + "Sync", "sync", 'title="Refresh subjects, folders and materials"', "quiet")}${pendingPassword ? "" : button(icon("panelRight"), "rightbar-toggle", 'title="Expand right pane (Alt+\\)" aria-label="Expand right pane" aria-expanded="false"', "quiet rightbar-top-toggle")}${button(icon("logout"), "logout", 'title="Sign out" aria-label="Sign out"', "quiet")}</div></header><div class="center-pane"><div id="subject-context" class="subject-context" hidden></div><main class="center" id="center" aria-label="Course library workspace"></main></div><aside class="rightbar" id="rightbar" aria-label="Announcements and drafts"></aside>`;
+    )}</span><div><div class="account-name">${escape(a.name)}</div>${showRole ? `<div class="account-role">${escape(roleLabel)}</div>` : ""}</div></div>${pendingPassword ? "" : button(icon("sync") + "Sync", "sync", 'title="Refresh subjects, folders and materials"', "quiet")}${pendingPassword ? "" : button(icon("panelRight"), "rightbar-toggle", 'title="Expand right pane (Alt+\\)" aria-label="Expand right pane" aria-expanded="false"', "quiet rightbar-top-toggle")}${button(icon("logout"), "logout", 'title="Sign out" aria-label="Sign out"', "quiet")}</div></header><div class="center-pane"><div id="subject-context" class="subject-context" hidden></div><main class="center" id="center" aria-label="Course library workspace"></main></div><aside class="rightbar" id="rightbar" aria-label="Announcements and drafts"></aside>`;
   syncSidebarState();
   $("#app").hidden = false;
   renderRight();
@@ -539,7 +540,7 @@ function utility() {
         )
         .join("")
     : "";
-  return `<div class="utility">${pills ? `<div class="filter-pills" role="group" aria-label="Filter entries">${pills}</div>` : `<span class="eyebrow">${isAdmin() ? "ADMIN SPACE" : "INSTRUCTOR SPACE"}</span>`}<div class="utility-tools"><div class="search-wrap">${icon("search")}<input id="search" type="search" aria-label="Search subject entries" placeholder="Search in this subject" value="${escape(state.search)}"></div>${state.items.length ? button(allMin ? "Expand all" : "Minimize all", "toggle-all-entries", `title="${allMin ? "Expand all subject entries" : "Minimize all subject entries"}"`, "quiet") : ""}${button("Refresh", "refresh", 'title="Reload this subject"', "quiet")}${editable ? button("+ Add", "add", 'data-parent="" title="Add a material, activity, quiz, or examination"', "primary utility-add") : ""}</div></div>`;
+  return `<div class="utility">${pills ? `<div class="filter-pills" role="group" aria-label="Filter entries">${pills}</div>` : `<span class="eyebrow">${isAdmin() ? "ADMIN SPACE" : "INSTRUCTOR SPACE"}</span>`}<div class="utility-tools"><div class="search-wrap">${icon("search")}<input id="search" type="search" aria-label="Search subject entries" placeholder="Search in this subject" value="${escape(state.search)}"></div>${state.items.length ? button(allMin ? "Expand all" : "Minimize all", "toggle-all-entries", `title="${allMin ? "Expand all subject entries" : "Minimize all subject entries"}"`, "quiet") : ""}${button(icon("sync"), "refresh", 'title="Reload this subject" aria-label="Refresh subject"', "quiet icon-only-btn")}${editable ? button("+ Add", "add", 'data-parent="" title="Add a material, activity, quiz, or examination"', "primary utility-add") : ""}</div></div>`;
 }
 function header(title, subtitle, actions = "") {
   return `<div class="row between page-header"><div class="page-header-copy"><h1>${escape(title)}</h1>${subtitle ? `<p class="muted small">${escape(subtitle)}</p>` : ""}</div>${actions ? `<div class="header-actions">${actions}</div>` : ""}</div>`;
@@ -747,11 +748,21 @@ function renderSubject() {
   const materials = state.items.filter((i) => i.kind === "material").length;
   const assessments = state.items.filter((i) => i.kind !== "material" && i.assessment_type !== "examination").length;
   const examinations = state.items.filter((i) => i.assessment_type === "examination").length;
+  const metaParts = [
+    materials ? `${materials} ${materials === 1 ? "material" : "materials"}` : "",
+    assessments ? `${assessments} ${assessments === 1 ? "activity/quiz" : "activities & quizzes"}` : "",
+    examinations ? `${examinations} ${examinations === 1 ? "exam" : "exams"}` : "",
+  ].filter(Boolean);
+  const metaText =
+    (metaParts.length ? metaParts.join(" · ") : "No entries yet") +
+    (readOnlyInstructor ? " · View only" : "");
+  const hasDescription = Boolean(String(s.description || "").trim());
   context.hidden = false;
-  context.innerHTML = `<section class="subject-hero"><div class="row between"><div class="hero-title-group"><h1>${escape(s.title)}</h1>${folderPath ? `<span class="tag hero-folder-tag">${escape(folderPath)}</span>` : ""}</div>${editableSubject ? `<div class="hero-actions">${button(icon("export") + "Export", "export-subject", `data-id="${escape(s.id)}" aria-label="Export subject package"`, "quiet")}${button(icon("edit") + "Edit", "edit-subject", 'aria-label="Edit subject"', "quiet")}</div>` : '<span class="tag blue">Read-only access</span>'}</div><span class="subject-meta">${materials} materials · ${assessments} activities & quizzes · ${examinations} examinations${readOnlyInstructor ? " · View only (editing and answer keys disabled)" : ""}</span></section>`;
+  context.innerHTML = `<section class="subject-hero"><div class="row between"><div class="hero-title-group"><h1>${escape(s.title)}</h1>${folderPath ? `<span class="tag hero-folder-tag">${escape(folderPath)}</span>` : ""}</div>${editableSubject ? `<div class="hero-actions">${button(icon("export") + "Export", "export-subject", `data-id="${escape(s.id)}" aria-label="Export subject package"`, "quiet")}${button(icon("edit") + "Edit", "edit-subject", 'aria-label="Edit subject"', "quiet")}</div>` : '<span class="tag blue">Read-only access</span>'}</div><span class="subject-meta">${escape(metaText)}</span></section>`;
   center.innerHTML =
     utility() +
-    `<details class="subject-details"><summary>About this subject</summary><div class="reading-copy">${readingText(s.description)}</div></details><div id="entries">${state.items.length ? treeMarkup() : empty("A fresh start", editableSubject ? "Add a material or an examination to begin." : "No entries have been added to this subject yet.")}</div><div id="search-empty" hidden>${empty("No matching entries", "Try another filter or search term.")}</div>${editableSubject ? `<div class="composer-slot root-add-slot" data-add-parent=""></div>${!state.treeSupported ? '<p class="small muted">Update your organization backend to enable nested entries inside materials.</p>' : ""}` : ""}`;
+    (hasDescription ? `<details class="subject-details"><summary>About this subject</summary><div class="reading-copy">${readingText(s.description)}</div></details>` : "") +
+    `<div id="entries">${state.items.length ? treeMarkup() : empty("A fresh start", editableSubject ? "Add a material or an examination to begin." : "No entries have been added to this subject yet.")}</div><div id="search-empty" hidden>${empty("No matching entries", "Try another filter or search term.")}</div>${editableSubject ? `<div class="composer-slot root-add-slot" data-add-parent=""></div>${!state.treeSupported ? '<p class="small muted">Update your organization backend to enable nested entries inside materials.</p>' : ""}` : ""}`;
   if (editableSubject) renderComposer();
   applySubjectSearch();
   window.academyEditor?.hydrateImages(center, desktopApi.readImage, { subjectId: s.id });
