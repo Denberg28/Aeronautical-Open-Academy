@@ -125,6 +125,45 @@ try {
   await idle();
   assert.equal(await folderRow('Year 1').count(), 0);
 
+  // 8b. Regression guard: many folders at compact 1280x700 height must scroll inside .sidebar-nav without overlapping .sidebar-foot, and topbar omits duplicate Administrator role.
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1280, 700));
+  for (const extra of ['BS AE 1ST SEM', 'BS AMT 1ST SEM', 'BS AVT 1ST SEM', 'BS TOURISM 1ST SEM', 'SHS G11', 'SHS G12']) {
+    await createFolder(extra);
+  }
+  const sidebarMetrics = await page.evaluate(() => {
+    const head = document.querySelector('.sidebar-head').getBoundingClientRect();
+    const nav = document.querySelector('.sidebar-nav');
+    const navRect = nav.getBoundingClientRect();
+    const foot = document.querySelector('.sidebar-foot').getBoundingClientRect();
+    const overflowY = getComputedStyle(nav).overflowY;
+    nav.scrollTop = nav.scrollHeight;
+    const help = document.querySelector('.sidebar-nav [data-action="help"]').getBoundingClientRect();
+    const adminRoles = document.querySelectorAll('.topbar .account-role').length;
+    return {
+      overflowY,
+      scrollable: nav.scrollHeight > nav.clientHeight,
+      headBottom: head.bottom,
+      navTop: navRect.top,
+      navBottom: navRect.bottom,
+      footTop: foot.top,
+      helpBottom: help.bottom,
+      adminRoles,
+    };
+  });
+  assert.ok(['auto', 'scroll'].includes(sidebarMetrics.overflowY), `Expected scrollable .sidebar-nav, got ${sidebarMetrics.overflowY}`);
+  assert.ok(sidebarMetrics.scrollable, 'Expected .sidebar-nav to scroll with 8 folders at 700px height');
+  assert.ok(sidebarMetrics.headBottom <= sidebarMetrics.navTop + 1, '.sidebar-head must not overlap .sidebar-nav');
+  assert.ok(sidebarMetrics.navBottom <= sidebarMetrics.footTop + 1, '.sidebar-nav must not overlap .sidebar-foot');
+  assert.ok(sidebarMetrics.helpBottom <= sidebarMetrics.footTop + 1, 'Scrolled bottom nav item must stay above .sidebar-foot');
+  assert.equal(sidebarMetrics.adminRoles, 0, 'Duplicate Administrator role subtitle must be omitted');
+  if (shotsDir) {
+    await page.evaluate(() => { document.querySelector('.sidebar-nav').scrollTop = 0; });
+    await page.locator('#subject-nav [data-action="subject"]').first().click();
+    await idle();
+    await page.screenshot({ path: join(shotsDir, '05b-admin-many-folders-700h.png') });
+  }
+  await application.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].setContentSize(1480, 960));
+
   // 9. Instructor sees ONLY folders with their subjects ("Core Aero"), NOT empty "Year 2", and has NO folder admin controls or drag handles.
   await logout();
   await loginDemo('instructor');
@@ -137,7 +176,7 @@ try {
   if (shotsDir) await page.screenshot({ path: join(shotsDir, '06-instructor-folders.png') });
 
   assert.deepEqual(errors, []);
-  console.log('PASS: admin subject folders creation, drag-drop subject into folder, folder hierarchy reorder/nest/outdent, rename, safe delete, and instructor read-only visibility.');
+  console.log('PASS: admin subject folders creation, drag-drop subject into folder, folder hierarchy reorder/nest/outdent, rename, safe delete, multi-folder sidebar scroll containment (zero overlap), and instructor read-only visibility.');
 } finally {
   if (application) await application.close();
   await rm(directory, { recursive: true, force: true });
