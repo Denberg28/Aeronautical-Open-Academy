@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <defs>
+    <linearGradient id="aclBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#122B5E"/>
+      <stop offset="100%" stop-color="#07142B"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer Navy Badge (AE-Reviewer aviation suite language) -->
+  <rect x="8" y="8" width="496" height="496" rx="112" fill="url(#aclBg)"/>
+  <!-- Minimalist White Hairline Inner Frame -->
+  <rect x="30" y="30" width="452" height="452" rx="90" fill="none" stroke="#FFFFFF" stroke-opacity="0.24" stroke-width="6"/>
+  <!-- Minimalist Open Course Book -->
+  <path d="M244 136 C206 124, 154 126, 114 142 L114 282 C154 268, 206 268, 244 284 Z" fill="#FFFFFF"/>
+  <path d="M268 136 C306 124, 358 126, 398 142 L398 282 C358 268, 306 268, 268 284 Z" fill="#FFFFFF"/>
+  <!-- Subtle Book Page Rules (Navy Accent) -->
+  <path d="M144 176 C174 168, 202 169, 224 176 M144 210 C174 202, 202 203, 224 210 M144 244 C174 236, 202 237, 224 244" fill="none" stroke="#122B5E" stroke-opacity="0.38" stroke-width="11" stroke-linecap="round"/>
+  <path d="M368 176 C338 168, 310 169, 288 176 M368 210 C338 202, 310 203, 288 210 M368 244 C338 236, 310 237, 288 244" fill="none" stroke="#122B5E" stroke-opacity="0.38" stroke-width="11" stroke-linecap="round"/>
+  <!-- Minimalist Cambered Airfoil Wing Accent -->
+  <path d="M104 352 C158 318, 258 314, 410 340 C320 348, 212 358, 104 352 Z" fill="#FFFFFF"/>
+  <!-- Subtle Airflow Streamline -->
+  <path d="M146 386 C226 378, 314 376, 386 382" fill="none" stroke="#93B4E8" stroke-width="10" stroke-linecap="round"/>
+</svg>

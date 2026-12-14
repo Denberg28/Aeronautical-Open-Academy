@@ -5,10 +5,15 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
+      content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'; object-src 'none'"
     />
-    <title>Aeronautical Open Academy</title>
+    <title>Aeronautical Course Library</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
     <link rel="stylesheet" href="style.css" />
+    <script src="reader.js" defer></script>
+    <script src="schedule.js" defer></script>
+    <script src="presenter.js" defer></script>
+    <script src="editor.js" defer></script>
     <script src="app.js" defer></script>
   </head>
   <body>
@@ -16,12 +21,13 @@
     <div id="toast" role="status" aria-live="polite"></div>
     <dialog id="signin" aria-labelledby="signin-title">
       <div class="login-brand">
-        <span class="brand-mark">A</span
-        ><span>AERONAUTICAL<br />OPEN ACADEMY</span>
+        <img class="brand-crest" src="icon.svg" alt="" />
+        <div class="brand-copy">
+          <span class="brand-title">Aeronautical Course Library</span>
+          <span class="brand-sub">Course Management &amp; Presenter</span>
+        </div>
       </div>
-      <div class="eyebrow">YOUR LEARNING WORKSPACE</div>
-      <h1 id="signin-title">A little space.<br />A world of knowledge.</h1>
-      <p class="muted">Sign in to teach, learn and stay on track.</p>
+      <h1 id="signin-title">Sign in</h1>
       <form id="login-form">
         <label
           >Workspace<select name="mode" id="workspace">
@@ -39,38 +45,34 @@
           >Username or email<input
             name="username"
             autocomplete="username"
-            value="instructor"
+            placeholder="Enter username or email"
             required
             maxlength="254"
         /></label>
         <label
-          >Password<input
-            name="password"
-            type="password"
-            autocomplete="current-password"
-            value="instructor"
-            required
-            maxlength="128"
-        /></label>
+          >Password<span class="password-field"
+            ><input
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder="Enter password"
+              required
+              maxlength="128"
+            /><button
+              type="button"
+              id="toggle-password"
+              class="quiet"
+              aria-pressed="false"
+            >
+              Show
+            </button></span
+          ></label
+        >
         <p id="login-error" class="error" role="alert"></p>
         <button class="primary wide" type="submit">
-          Open workspace <span aria-hidden="true">→</span>
+          Sign in <span aria-hidden="true">→</span>
         </button>
       </form>
-      <div id="demo-hint">
-        <p class="small muted">
-          Test accounts · username and password are the same
-        </p>
-        <div class="demo-roles">
-          <button data-demo="admin">Admin</button
-          ><button data-demo="instructor">Instructor</button
-          ><button data-demo="student">Student</button>
-        </div>
-        <p class="small muted">
-          Saved on this PC. Use sample data. Organization sharing requires a
-          configured server.
-        </p>
-      </div>
     </dialog>
     <dialog id="confirm" aria-labelledby="confirm-title">
       <h2 id="confirm-title"></h2>
@@ -80,5 +82,10 @@
         ><button id="confirm-yes" class="primary">Continue</button>
       </div>
     </dialog>
+    <dialog
+      id="presenter-dialog"
+      class="presenter-dialog"
+      aria-label="Instructor-guided presentation"
+    ></dialog>
   </body>
 </html>

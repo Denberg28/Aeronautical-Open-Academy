@@ -5,7 +5,7 @@ Node 24.19.0 + built-in SQLite/crypto/HTTP, no third-party runtime packages. Nod
 ## Local setup
 
 1. Copy .env.example to .env in this directory.
-2. Privately set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (15–128 characters). First bootstrap applies only to an empty account database. No password is embedded in source.
+2. Privately set ADMIN_BOOTSTRAP_EMAIL and ADMIN_BOOTSTRAP_PASSWORD (5–128 characters; use a strong passphrase in production). First bootstrap applies only to an empty account database. No password is embedded in source.
 3. `node --env-file=.env src/main.mjs`.
 4. Sign in from the debug Android emulator at http://10.0.2.2:8787. Release Android requires an HTTPS origin. Development binds only to loopback.
 5. Register instructor/student accounts in the admin workspace. Deliver temporary passwords through an approved private channel. Users must change the temporary password on first sign-in.

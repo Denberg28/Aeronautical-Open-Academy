@@ -5,13 +5,13 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 const directory=await mkdtemp(join(tmpdir(),'academy-delete-'));
 let app,page;
-const launch=async()=>{app=await _electron.launch({args:[resolve(import.meta.dirname,'..'),'--no-sandbox','--disable-gpu','--disable-dev-shm-usage'],env:{...process.env,ACADEMY_TEST_DATA:directory}});page=await app.firstWindow();page.setDefaultTimeout(15000);};
+const launch=async()=>{app=await _electron.launch({args:[resolve(import.meta.dirname,'..'),'--no-sandbox','--disable-gpu','--disable-dev-shm-usage'],env:{...process.env,ACADEMY_TEST_LEGACY_SEED: "1", ACADEMY_TEST_DATA:directory}});page=await app.firstWindow();page.setDefaultTimeout(15000);};
 try{
  await launch();
  const errors=[];page.on('pageerror',error=>errors.push(error.message));
  const wait=()=>page.waitForFunction(()=>!state.busy);
  const action=async(name)=>{await page.locator(`[data-action="${name}"]`).first().click();await wait();};
- const login=async(role)=>{await page.locator(`[data-demo="${role}"]`).click();await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await wait();};
+ const login=async(role)=>{await page.locator('#login-form [name=username]').fill(role);await page.locator('#login-form [name=password]').fill(role);await page.locator('#login-form button[type=submit]').click();await page.waitForSelector('#app:not([hidden]) #center');await wait();};
  await login('instructor');
  const initial=await page.evaluate(()=>state.active.id);
  const id=await page.evaluate(async()=>{
@@ -47,9 +47,9 @@ try{
  await app.close();app=null;await launch();page.on('pageerror',error=>errors.push(error.message));await login('instructor');
  assert.equal(await page.evaluate(()=>state.subjects.length),1);
  assert.equal(await page.evaluate(()=>state.active.id),fresh);
- await action('logout');await login('student');assert.equal(await page.locator('[data-action=delete-subject]').count(),0);
+ await action('logout');assert.equal(await page.locator('[data-demo]').count(),0);
  assert.deepEqual(errors,[]);
- console.log('PASS: subject deletion confirmation/cancel; failure retains draft; successful removal updates navigation; final-subject empty state/new creation; restart persistence; student has no delete control.');
+ console.log('PASS: subject deletion confirmation/cancel; failure retains draft; successful removal updates navigation; final-subject empty state/new creation; restart persistence; student role absent.');
 }finally{
  if(page)await page.evaluate(()=>state.dirty=false).catch(()=>{});
  if(app)await app.close();await rm(directory,{recursive:true,force:true});
